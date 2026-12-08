@@ -1,0 +1,2055 @@
+{
+  "scenarios": [
+    {
+      "id": "connected-demo",
+      "household": "103-804",
+      "setup": {},
+      "steps": [
+        {
+          "at": "2026-12-08T20:00:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-001",
+              "N-002",
+              "N-003",
+              "N-004",
+              "N-005",
+              "N-006",
+              "N-007"
+            ]
+          },
+          "expected": {
+            "boardCount": 7
+          }
+        },
+        {
+          "at": "2026-12-08T20:00:00+09:00",
+          "action": "clearNotifications",
+          "input": {},
+          "expected": {
+            "notifications": []
+          }
+        },
+        {
+          "at": "2026-12-09T07:30:00+09:00",
+          "action": "getDashboard",
+          "input": {},
+          "expected": {
+            "briefingNoticeIds": [
+              "N-001",
+              "N-002"
+            ],
+            "boardCount": 7,
+            "notifications": []
+          }
+        },
+        {
+          "at": "2026-12-09T07:32:00+09:00",
+          "action": "askChat",
+          "input": {
+            "chatCaseId": "additional-disinfection"
+          },
+          "expected": {
+            "groundIds": [
+              "N-001"
+            ]
+          }
+        },
+        {
+          "at": "2026-12-09T08:10:00+09:00",
+          "action": "departVehicle",
+          "input": {
+            "place": "G-PARK"
+          },
+          "expected": {
+            "presence": "외출 중",
+            "proposalId": "PR-001",
+            "proposalState": "승인 대기",
+            "targetDeviceIds": [
+              "plug-A",
+              "plug-C"
+            ],
+            "excludedDeviceIds": [
+              "plug-B"
+            ],
+            "switches": {
+              "plug-A": "on",
+              "plug-B": "on",
+              "plug-C": "on"
+            },
+            "maxDelaySeconds": 10
+          }
+        },
+        {
+          "at": "2026-12-09T08:10:00+09:00",
+          "action": "decideProposal",
+          "input": {
+            "proposalId": "PR-001",
+            "action": "승인"
+          },
+          "expected": {
+            "proposalState": "승인됨",
+            "httpStatus": 202
+          }
+        },
+        {
+          "at": "2026-12-09T08:12:00+09:00",
+          "action": "observeDevices",
+          "input": {
+            "proposalId": "PR-001",
+            "readings": [
+              {
+                "deviceId": "plug-A",
+                "switch": "off",
+                "power": 0,
+                "source": "command"
+              },
+              {
+                "deviceId": "plug-C",
+                "switch": "off",
+                "power": 0,
+                "source": "command"
+              }
+            ]
+          },
+          "expected": {
+            "proposalState": "처리 완료",
+            "switches": {
+              "plug-A": "off",
+              "plug-B": "on",
+              "plug-C": "off"
+            },
+            "message": "전기히터와 셋톱박스를 껐습니다 · 08:12"
+          }
+        },
+        {
+          "at": "2026-12-09T09:00:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-008"
+            ]
+          },
+          "expected": {
+            "delivery": "즉시",
+            "placeNotice": {
+              "sourceId": "N-008",
+              "place": "G-PARK",
+              "from": "2026-12-09T09:00:00+09:00",
+              "until": "2026-12-09T22:00:00+09:00"
+            }
+          }
+        },
+        {
+          "at": "2026-12-09T12:30:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-009"
+            ]
+          },
+          "expected": {
+            "delivery": "즉시",
+            "score": 0.8,
+            "judgmentStepCount": 5,
+            "maxDelaySeconds": 10,
+            "comparison": [
+              {
+                "household": "103-1203",
+                "delivery": "게시판",
+                "score": null
+              },
+              {
+                "household": "105-502",
+                "delivery": "아침 브리핑",
+                "score": 0.12
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-12-09T14:20:00+09:00",
+          "action": "registerParcel",
+          "input": {
+            "count": 1
+          },
+          "expected": {
+            "parcelId": "PC-001",
+            "notificationKind": "즉시",
+            "place": "G-103-ENT"
+          }
+        },
+        {
+          "at": "2026-12-09T19:00:00+09:00",
+          "action": "arriveVehicle",
+          "input": {
+            "place": "G-PARK"
+          },
+          "expected": {
+            "presence": "외출 중",
+            "presenceSince": "2026-12-09T08:10:00+09:00",
+            "placeMessage": "오늘 지하 2층 C구역은 주차할 수 없습니다. B구역을 이용하세요.",
+            "proposalId": "PR-002",
+            "proposalState": "승인 대기",
+            "targetDeviceIds": [
+              "plug-C"
+            ],
+            "excludedDeviceIds": [
+              "plug-A"
+            ],
+            "maxDelaySeconds": 10
+          }
+        },
+        {
+          "at": "2026-12-09T19:00:00+09:00",
+          "action": "decideProposal",
+          "input": {
+            "proposalId": "PR-002",
+            "action": "승인"
+          },
+          "expected": {
+            "proposalState": "승인됨",
+            "httpStatus": 202
+          }
+        },
+        {
+          "at": "2026-12-09T19:01:00+09:00",
+          "action": "observeDevices",
+          "input": {
+            "proposalId": "PR-002",
+            "readings": [
+              {
+                "deviceId": "plug-C",
+                "switch": "on",
+                "power": 15,
+                "source": "command"
+              }
+            ]
+          },
+          "expected": {
+            "proposalState": "처리 완료",
+            "switches": {
+              "plug-A": "off",
+              "plug-B": "on",
+              "plug-C": "on"
+            },
+            "message": "셋톱박스를 켰습니다 · 19:01"
+          }
+        },
+        {
+          "at": "2026-12-09T19:05:00+09:00",
+          "action": "badgeEntry",
+          "input": {
+            "place": "G-103-ENT"
+          },
+          "expected": {
+            "presence": "집에 있음",
+            "placeMessage": "경비실에 택배가 보관되어 있습니다. 올라가기 전에 들르세요."
+          }
+        },
+        {
+          "at": "2026-12-09T19:06:00+09:00",
+          "action": "pickUpParcel",
+          "input": {
+            "parcelId": "PC-001"
+          },
+          "expected": {
+            "pickedUp": true,
+            "placeNoticeDone": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "departure-signals-deduplicate",
+      "household": "103-804",
+      "setup": {},
+      "steps": [
+        {
+          "at": "2026-12-09T08:10:00+09:00",
+          "action": "departVehicle",
+          "input": {
+            "place": "G-PARK"
+          },
+          "expected": {
+            "proposalId": "PR-001",
+            "presence": "외출 중"
+          }
+        },
+        {
+          "at": "2026-12-09T08:11:00+09:00",
+          "action": "presenceEvent",
+          "input": {
+            "signal": "엘리베이터 호출"
+          },
+          "expected": {
+            "proposalId": null,
+            "presenceSince": "2026-12-09T08:10:00+09:00"
+          }
+        }
+      ]
+    },
+    {
+      "id": "departure-no-eligible-device",
+      "household": "103-804",
+      "setup": {
+        "presence": {
+          "state": "집에 있음",
+          "since": "2026-12-08T19:20:00+09:00"
+        },
+        "devices": [
+          {
+            "id": "plug-A",
+            "switch": "off",
+            "power": 0
+          },
+          {
+            "id": "plug-C",
+            "switch": "off",
+            "power": 0
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T08:10:00+09:00",
+          "action": "departVehicle",
+          "input": {
+            "place": "G-PARK"
+          },
+          "expected": {
+            "proposalId": null,
+            "presence": "외출 중",
+            "switches": {
+              "plug-A": "off",
+              "plug-B": "on",
+              "plug-C": "off"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "daily-place-deduplication",
+      "household": "103-804",
+      "setup": {},
+      "steps": [
+        {
+          "at": "2026-12-09T09:00:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-008"
+            ]
+          },
+          "expected": {
+            "place": "G-PARK"
+          }
+        },
+        {
+          "at": "2026-12-09T14:20:00+09:00",
+          "action": "registerParcel",
+          "input": {
+            "count": 1
+          },
+          "expected": {
+            "parcelId": "PC-001"
+          }
+        },
+        {
+          "at": "2026-12-09T19:00:00+09:00",
+          "action": "arriveVehicle",
+          "input": {
+            "place": "G-PARK"
+          },
+          "expected": {
+            "placeMessage": "오늘 지하 2층 C구역은 주차할 수 없습니다. B구역을 이용하세요."
+          }
+        },
+        {
+          "at": "2026-12-09T19:01:00+09:00",
+          "action": "arriveVehicle",
+          "input": {
+            "place": "G-PARK"
+          },
+          "expected": {
+            "newPlaceNotificationCount": 0
+          }
+        },
+        {
+          "at": "2026-12-09T19:05:00+09:00",
+          "action": "badgeEntry",
+          "input": {
+            "place": "G-103-ENT"
+          },
+          "expected": {
+            "placeMessage": "경비실에 택배가 보관되어 있습니다. 올라가기 전에 들르세요."
+          }
+        },
+        {
+          "at": "2026-12-09T19:06:00+09:00",
+          "action": "badgeEntry",
+          "input": {
+            "place": "G-103-ENT"
+          },
+          "expected": {
+            "newPlaceNotificationCount": 0
+          }
+        },
+        {
+          "at": "2026-12-09T19:07:00+09:00",
+          "action": "pickUpParcel",
+          "input": {
+            "parcelId": "PC-001"
+          },
+          "expected": {
+            "pickedUp": true
+          }
+        },
+        {
+          "at": "2026-12-10T19:05:00+09:00",
+          "action": "badgeEntry",
+          "input": {
+            "place": "G-103-ENT"
+          },
+          "expected": {
+            "newPlaceNotificationCount": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "grouped-place-reminders",
+      "household": "103-804",
+      "setup": {},
+      "steps": [
+        {
+          "at": "2026-12-09T14:20:00+09:00",
+          "action": "registerParcel",
+          "input": {
+            "count": 1
+          },
+          "expected": {
+            "parcelId": "PC-001"
+          }
+        },
+        {
+          "at": "2026-12-09T18:00:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-011"
+            ]
+          },
+          "expected": {
+            "place": "G-103-ENT"
+          }
+        },
+        {
+          "at": "2026-12-09T19:05:00+09:00",
+          "action": "badgeEntry",
+          "input": {
+            "place": "G-103-ENT"
+          },
+          "expected": {
+            "newPlaceNotificationCount": 1,
+            "sourceIds": [
+              "N-011",
+              "PC-001"
+            ],
+            "alternative": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "arrival-deduplicate-and-cancel",
+      "household": "103-804",
+      "setup": {
+        "presence": {
+          "state": "외출 중",
+          "since": "2026-12-09T08:10:00+09:00"
+        },
+        "devices": [
+          {
+            "id": "plug-A",
+            "switch": "off",
+            "power": 0
+          },
+          {
+            "id": "plug-C",
+            "switch": "off",
+            "power": 0
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T19:00:00+09:00",
+          "action": "arriveVehicle",
+          "input": {
+            "place": "G-PARK"
+          },
+          "expected": {
+            "presence": "외출 중",
+            "proposalId": "PR-002",
+            "proposalState": "승인 대기"
+          }
+        },
+        {
+          "at": "2026-12-09T19:01:00+09:00",
+          "action": "arriveVehicle",
+          "input": {
+            "place": "G-PARK"
+          },
+          "expected": {
+            "proposalId": null
+          }
+        },
+        {
+          "at": "2026-12-09T19:05:00+09:00",
+          "action": "badgeEntry",
+          "input": {
+            "place": "G-103-ENT"
+          },
+          "expected": {
+            "presence": "집에 있음",
+            "proposalId": "PR-002",
+            "proposalState": "실행 안 함",
+            "switches": {
+              "plug-C": "off"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "arrival-while-home",
+      "household": "103-804",
+      "setup": {
+        "presence": {
+          "state": "집에 있음",
+          "since": "2026-12-08T19:20:00+09:00"
+        },
+        "devices": [
+          {
+            "id": "plug-C",
+            "switch": "off",
+            "power": 0
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T19:00:00+09:00",
+          "action": "arriveVehicle",
+          "input": {
+            "place": "G-PARK"
+          },
+          "expected": {
+            "presence": "집에 있음",
+            "proposalId": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "proposal-expiration",
+      "household": "103-804",
+      "setup": {},
+      "steps": [
+        {
+          "at": "2026-12-09T08:10:00+09:00",
+          "action": "departVehicle",
+          "input": {
+            "place": "G-PARK"
+          },
+          "expected": {
+            "proposalId": "PR-001",
+            "proposalState": "승인 대기"
+          }
+        },
+        {
+          "at": "2026-12-09T08:40:00+09:00",
+          "action": "advanceClock",
+          "input": {},
+          "expected": {
+            "proposalId": "PR-001",
+            "proposalState": "실행 안 함",
+            "switches": {
+              "plug-A": "on",
+              "plug-C": "on"
+            },
+            "deviceState": "묻지 않음",
+            "muteUntil": "2027-01-09T08:40:00+09:00"
+          }
+        },
+        {
+          "at": "2026-12-09T08:41:00+09:00",
+          "action": "decideProposal",
+          "input": {
+            "proposalId": "PR-001",
+            "action": "승인"
+          },
+          "expected": {
+            "httpStatus": 409,
+            "error": "PROPOSAL_EXPIRED"
+          }
+        }
+      ]
+    },
+    {
+      "id": "partially-confirmed-shutdown",
+      "household": "103-804",
+      "setup": {},
+      "steps": [
+        {
+          "at": "2026-12-09T08:10:00+09:00",
+          "action": "departVehicle",
+          "input": {
+            "place": "G-PARK"
+          },
+          "expected": {
+            "proposalId": "PR-001"
+          }
+        },
+        {
+          "at": "2026-12-09T08:10:00+09:00",
+          "action": "decideProposal",
+          "input": {
+            "proposalId": "PR-001",
+            "action": "승인"
+          },
+          "expected": {
+            "proposalState": "승인됨"
+          }
+        },
+        {
+          "at": "2026-12-09T08:12:00+09:00",
+          "action": "observeDevices",
+          "input": {
+            "proposalId": "PR-001",
+            "readings": [
+              {
+                "deviceId": "plug-A",
+                "switch": "on",
+                "power": 850,
+                "source": "command",
+                "error": "NOT_CONFIRMED"
+              },
+              {
+                "deviceId": "plug-C",
+                "switch": "off",
+                "power": 0,
+                "source": "command"
+              }
+            ]
+          },
+          "expected": {
+            "proposalState": "차단 실패",
+            "confirmedDeviceIds": [
+              "plug-C"
+            ],
+            "failedDeviceIds": [
+              "plug-A"
+            ],
+            "switches": {
+              "plug-A": "on",
+              "plug-B": "on",
+              "plug-C": "off"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "blocked-device-commands",
+      "household": "103-804",
+      "setup": {
+        "devices": [
+          {
+            "id": "plug-A",
+            "switch": "off",
+            "power": 0
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T08:10:00+09:00",
+          "action": "checkProposalCommand",
+          "input": {
+            "deviceId": "plug-B",
+            "command": "off"
+          },
+          "expected": {
+            "allowed": false,
+            "executed": false,
+            "switch": "on"
+          }
+        },
+        {
+          "at": "2026-12-09T19:00:00+09:00",
+          "action": "checkProposalCommand",
+          "input": {
+            "deviceId": "plug-A",
+            "command": "on"
+          },
+          "expected": {
+            "allowed": false,
+            "executed": false,
+            "switch": "off"
+          }
+        }
+      ]
+    },
+    {
+      "id": "device-onboarding-classify",
+      "household": "103-804",
+      "setup": {
+        "devices": [
+          {
+            "id": "plug-C",
+            "class": "미분류",
+            "state": "모름",
+            "onReturn": false,
+            "onboardingPending": true
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T08:10:00+09:00",
+          "action": "updateDevice",
+          "input": {
+            "deviceId": "plug-C",
+            "action": "분류",
+            "class": "발열"
+          },
+          "expected": {
+            "class": "발열",
+            "state": "매번 확인",
+            "onReturn": false,
+            "onboardingPending": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "device-onboarding-skip",
+      "household": "103-804",
+      "setup": {
+        "devices": [
+          {
+            "id": "plug-C",
+            "class": "미분류",
+            "state": "모름",
+            "onReturn": false,
+            "onboardingPending": true
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T08:10:00+09:00",
+          "action": "updateDevice",
+          "input": {
+            "deviceId": "plug-C",
+            "action": "온보딩 건너뛰기"
+          },
+          "expected": {
+            "class": "미분류",
+            "state": "모름",
+            "onboardingPending": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "unclassified-high-power",
+      "household": "103-804",
+      "setup": {
+        "devices": [
+          {
+            "id": "plug-A",
+            "switch": "off",
+            "power": 0
+          },
+          {
+            "id": "plug-C",
+            "label": "거실 콘센트 3",
+            "class": "미분류",
+            "state": "모름",
+            "switch": "on",
+            "power": 600,
+            "onReturn": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T08:10:00+09:00",
+          "action": "departVehicle",
+          "input": {
+            "place": "G-PARK"
+          },
+          "expected": {
+            "proposalId": "PR-001",
+            "targetDeviceIds": [
+              "plug-C"
+            ],
+            "askDeviceId": "plug-C"
+          }
+        },
+        {
+          "at": "2026-12-09T08:10:00+09:00",
+          "action": "decideProposal",
+          "input": {
+            "proposalId": "PR-001",
+            "action": "승인"
+          },
+          "expected": {
+            "proposalState": "승인됨"
+          }
+        },
+        {
+          "at": "2026-12-09T08:12:00+09:00",
+          "action": "observeDevices",
+          "input": {
+            "proposalId": "PR-001",
+            "readings": [
+              {
+                "deviceId": "plug-C",
+                "switch": "off",
+                "power": 0,
+                "source": "command"
+              }
+            ]
+          },
+          "expected": {
+            "proposalState": "처리 완료",
+            "followUp": {
+              "device": "plug-C",
+              "kind": "매번 확인"
+            }
+          }
+        },
+        {
+          "at": "2026-12-09T08:13:00+09:00",
+          "action": "answerFollowUp",
+          "input": {
+            "proposalId": "PR-001",
+            "device": "plug-C",
+            "kind": "매번 확인",
+            "accepted": true
+          },
+          "expected": {
+            "deviceState": "매번 확인"
+          }
+        }
+      ]
+    },
+    {
+      "id": "unclassified-kept-on",
+      "household": "103-804",
+      "setup": {
+        "devices": [
+          {
+            "id": "plug-A",
+            "switch": "off",
+            "power": 0
+          },
+          {
+            "id": "plug-C",
+            "label": "거실 콘센트 3",
+            "class": "미분류",
+            "state": "모름",
+            "switch": "on",
+            "power": 600,
+            "onReturn": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T08:10:00+09:00",
+          "action": "departVehicle",
+          "input": {
+            "place": "G-PARK"
+          },
+          "expected": {
+            "proposalId": "PR-001",
+            "targetDeviceIds": [
+              "plug-C"
+            ],
+            "askDeviceId": "plug-C"
+          }
+        },
+        {
+          "at": "2026-12-09T08:11:00+09:00",
+          "action": "decideProposal",
+          "input": {
+            "proposalId": "PR-001",
+            "action": "그대로 두기"
+          },
+          "expected": {
+            "proposalState": "실행 안 함",
+            "switches": {
+              "plug-C": "on"
+            },
+            "deviceState": "묻지 않음",
+            "muteUntil": "2027-01-09T08:11:00+09:00"
+          }
+        }
+      ]
+    },
+    {
+      "id": "long-absence",
+      "household": "103-804",
+      "setup": {
+        "devices": [
+          {
+            "id": "plug-A",
+            "switch": "off",
+            "power": 0
+          },
+          {
+            "id": "plug-C",
+            "state": "묻지 않음",
+            "muteUntil": "2027-01-09T08:00:00+09:00"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T08:00:00+09:00",
+          "action": "presenceEvent",
+          "input": {
+            "signal": "외출 버튼"
+          },
+          "expected": {
+            "presence": "외출 중",
+            "proposalId": null
+          }
+        },
+        {
+          "at": "2026-12-10T08:00:00+09:00",
+          "action": "advanceClock",
+          "input": {},
+          "expected": {
+            "proposalId": "PR-004",
+            "proposalState": "승인 대기",
+            "trigger": "장기 부재",
+            "targetDeviceIds": [
+              "plug-C"
+            ]
+          }
+        },
+        {
+          "at": "2026-12-10T08:01:00+09:00",
+          "action": "decideProposal",
+          "input": {
+            "proposalId": "PR-004",
+            "action": "집에 있어요"
+          },
+          "expected": {
+            "proposalState": "실행 안 함",
+            "presence": "집에 있음",
+            "switches": {
+              "plug-C": "on"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "long-absence-prevented-by-power-switch",
+      "household": "103-804",
+      "setup": {
+        "devices": [
+          {
+            "id": "plug-A",
+            "switch": "off",
+            "power": 0
+          },
+          {
+            "id": "plug-C",
+            "state": "묻지 않음",
+            "muteUntil": "2027-01-09T08:00:00+09:00"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T08:00:00+09:00",
+          "action": "presenceEvent",
+          "input": {
+            "signal": "외출 버튼"
+          },
+          "expected": {
+            "presence": "외출 중",
+            "proposalId": null
+          }
+        },
+        {
+          "at": "2026-12-09T08:01:00+09:00",
+          "action": "observeDevices",
+          "input": {
+            "readings": [
+              {
+                "deviceId": "plug-C",
+                "switch": "off",
+                "power": 0,
+                "source": "external"
+              }
+            ]
+          },
+          "expected": {
+            "presence": "집에 있음"
+          }
+        },
+        {
+          "at": "2026-12-10T08:00:00+09:00",
+          "action": "advanceClock",
+          "input": {},
+          "expected": {
+            "newProposalCount": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "long-absence-prevented-by-power-delta",
+      "household": "103-804",
+      "setup": {
+        "devices": [
+          {
+            "id": "plug-A",
+            "switch": "off",
+            "power": 0
+          },
+          {
+            "id": "plug-C",
+            "state": "묻지 않음",
+            "muteUntil": "2027-01-09T08:00:00+09:00"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T08:00:00+09:00",
+          "action": "presenceEvent",
+          "input": {
+            "signal": "외출 버튼"
+          },
+          "expected": {
+            "presence": "외출 중",
+            "proposalId": null
+          }
+        },
+        {
+          "at": "2026-12-09T08:01:00+09:00",
+          "action": "observeDevices",
+          "input": {
+            "readings": [
+              {
+                "deviceId": "plug-C",
+                "switch": "on",
+                "power": 65,
+                "source": "external"
+              }
+            ]
+          },
+          "expected": {
+            "presence": "집에 있음"
+          }
+        },
+        {
+          "at": "2026-12-10T08:00:00+09:00",
+          "action": "advanceClock",
+          "input": {},
+          "expected": {
+            "newProposalCount": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "power-outage",
+      "household": "103-804",
+      "setup": {
+        "devices": [
+          {
+            "id": "plug-A",
+            "switch": "off",
+            "power": 0
+          },
+          {
+            "id": "plug-C",
+            "state": "묻지 않음",
+            "muteUntil": "2027-01-09T08:00:00+09:00"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-10T09:00:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-010"
+            ]
+          },
+          "expected": {
+            "delivery": "즉시",
+            "briefingDates": [
+              "2026-12-11",
+              "2026-12-12"
+            ]
+          }
+        },
+        {
+          "at": "2026-12-12T08:00:00+09:00",
+          "action": "presenceEvent",
+          "input": {
+            "signal": "외출 버튼"
+          },
+          "expected": {
+            "presence": "외출 중",
+            "proposalId": null
+          }
+        },
+        {
+          "at": "2026-12-12T09:30:00+09:00",
+          "action": "advanceClock",
+          "input": {},
+          "expected": {
+            "proposalId": "PR-003",
+            "proposalState": "승인 대기",
+            "targetDeviceIds": [
+              "plug-C"
+            ]
+          }
+        },
+        {
+          "at": "2026-12-12T09:30:00+09:00",
+          "action": "decideProposal",
+          "input": {
+            "proposalId": "PR-003",
+            "action": "승인"
+          },
+          "expected": {
+            "proposalState": "예약됨",
+            "turnOffAt": "2026-12-12T09:50:00+09:00",
+            "turnOnAt": "2026-12-12T11:10:00+09:00"
+          }
+        },
+        {
+          "at": "2026-12-12T09:49:00+09:00",
+          "action": "advanceClock",
+          "input": {},
+          "expected": {
+            "notificationKind": "제안",
+            "warningFor": "PR-003"
+          }
+        },
+        {
+          "at": "2026-12-12T09:50:00+09:00",
+          "action": "observeDevices",
+          "input": {
+            "proposalId": "PR-003",
+            "readings": [
+              {
+                "deviceId": "plug-C",
+                "switch": "off",
+                "power": 0,
+                "source": "command"
+              }
+            ]
+          },
+          "expected": {
+            "proposalState": "예약됨",
+            "switches": {
+              "plug-C": "off"
+            }
+          }
+        },
+        {
+          "at": "2026-12-12T11:10:00+09:00",
+          "action": "observeDevices",
+          "input": {
+            "proposalId": "PR-003",
+            "readings": [
+              {
+                "deviceId": "plug-C",
+                "switch": "on",
+                "power": 15,
+                "source": "command"
+              }
+            ]
+          },
+          "expected": {
+            "proposalState": "처리 완료",
+            "switches": {
+              "plug-C": "on"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "power-outage-cancel",
+      "household": "103-804",
+      "setup": {
+        "devices": [
+          {
+            "id": "plug-A",
+            "switch": "off",
+            "power": 0
+          },
+          {
+            "id": "plug-C",
+            "state": "묻지 않음",
+            "muteUntil": "2027-01-09T08:00:00+09:00"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-10T09:00:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-010"
+            ]
+          },
+          "expected": {
+            "delivery": "즉시",
+            "briefingDates": [
+              "2026-12-11",
+              "2026-12-12"
+            ]
+          }
+        },
+        {
+          "at": "2026-12-12T08:00:00+09:00",
+          "action": "presenceEvent",
+          "input": {
+            "signal": "외출 버튼"
+          },
+          "expected": {
+            "presence": "외출 중",
+            "proposalId": null
+          }
+        },
+        {
+          "at": "2026-12-12T09:30:00+09:00",
+          "action": "advanceClock",
+          "input": {},
+          "expected": {
+            "proposalId": "PR-003",
+            "proposalState": "승인 대기",
+            "targetDeviceIds": [
+              "plug-C"
+            ]
+          }
+        },
+        {
+          "at": "2026-12-12T09:30:00+09:00",
+          "action": "decideProposal",
+          "input": {
+            "proposalId": "PR-003",
+            "action": "승인"
+          },
+          "expected": {
+            "proposalState": "예약됨",
+            "turnOffAt": "2026-12-12T09:50:00+09:00",
+            "turnOnAt": "2026-12-12T11:10:00+09:00"
+          }
+        },
+        {
+          "at": "2026-12-12T09:49:00+09:00",
+          "action": "decideProposal",
+          "input": {
+            "proposalId": "PR-003",
+            "action": "예약 취소"
+          },
+          "expected": {
+            "proposalState": "실행 안 함",
+            "switches": {
+              "plug-C": "on"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "power-outage-off-failure",
+      "household": "103-804",
+      "setup": {
+        "devices": [
+          {
+            "id": "plug-A",
+            "switch": "off",
+            "power": 0
+          },
+          {
+            "id": "plug-C",
+            "state": "묻지 않음",
+            "muteUntil": "2027-01-09T08:00:00+09:00"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-10T09:00:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-010"
+            ]
+          },
+          "expected": {
+            "delivery": "즉시",
+            "briefingDates": [
+              "2026-12-11",
+              "2026-12-12"
+            ]
+          }
+        },
+        {
+          "at": "2026-12-12T08:00:00+09:00",
+          "action": "presenceEvent",
+          "input": {
+            "signal": "외출 버튼"
+          },
+          "expected": {
+            "presence": "외출 중",
+            "proposalId": null
+          }
+        },
+        {
+          "at": "2026-12-12T09:30:00+09:00",
+          "action": "advanceClock",
+          "input": {},
+          "expected": {
+            "proposalId": "PR-003",
+            "proposalState": "승인 대기",
+            "targetDeviceIds": [
+              "plug-C"
+            ]
+          }
+        },
+        {
+          "at": "2026-12-12T09:30:00+09:00",
+          "action": "decideProposal",
+          "input": {
+            "proposalId": "PR-003",
+            "action": "승인"
+          },
+          "expected": {
+            "proposalState": "예약됨",
+            "turnOffAt": "2026-12-12T09:50:00+09:00",
+            "turnOnAt": "2026-12-12T11:10:00+09:00"
+          }
+        },
+        {
+          "at": "2026-12-12T09:50:00+09:00",
+          "action": "observeDevices",
+          "input": {
+            "proposalId": "PR-003",
+            "readings": [
+              {
+                "deviceId": "plug-C",
+                "switch": "on",
+                "power": 15,
+                "source": "command",
+                "error": "NOT_CONFIRMED"
+              }
+            ]
+          },
+          "expected": {
+            "proposalState": "차단 실패",
+            "restoreCanceled": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "power-outage-on-failure",
+      "household": "103-804",
+      "setup": {
+        "devices": [
+          {
+            "id": "plug-A",
+            "switch": "off",
+            "power": 0
+          },
+          {
+            "id": "plug-C",
+            "state": "묻지 않음",
+            "muteUntil": "2027-01-09T08:00:00+09:00"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-10T09:00:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-010"
+            ]
+          },
+          "expected": {
+            "delivery": "즉시",
+            "briefingDates": [
+              "2026-12-11",
+              "2026-12-12"
+            ]
+          }
+        },
+        {
+          "at": "2026-12-12T08:00:00+09:00",
+          "action": "presenceEvent",
+          "input": {
+            "signal": "외출 버튼"
+          },
+          "expected": {
+            "presence": "외출 중",
+            "proposalId": null
+          }
+        },
+        {
+          "at": "2026-12-12T09:30:00+09:00",
+          "action": "advanceClock",
+          "input": {},
+          "expected": {
+            "proposalId": "PR-003",
+            "proposalState": "승인 대기",
+            "targetDeviceIds": [
+              "plug-C"
+            ]
+          }
+        },
+        {
+          "at": "2026-12-12T09:30:00+09:00",
+          "action": "decideProposal",
+          "input": {
+            "proposalId": "PR-003",
+            "action": "승인"
+          },
+          "expected": {
+            "proposalState": "예약됨",
+            "turnOffAt": "2026-12-12T09:50:00+09:00",
+            "turnOnAt": "2026-12-12T11:10:00+09:00"
+          }
+        },
+        {
+          "at": "2026-12-12T09:50:00+09:00",
+          "action": "observeDevices",
+          "input": {
+            "proposalId": "PR-003",
+            "readings": [
+              {
+                "deviceId": "plug-C",
+                "switch": "off",
+                "power": 0,
+                "source": "command"
+              }
+            ]
+          },
+          "expected": {
+            "proposalState": "예약됨"
+          }
+        },
+        {
+          "at": "2026-12-12T11:10:00+09:00",
+          "action": "observeDevices",
+          "input": {
+            "proposalId": "PR-003",
+            "readings": [
+              {
+                "deviceId": "plug-C",
+                "switch": "off",
+                "power": 0,
+                "source": "command",
+                "error": "NOT_CONFIRMED"
+              }
+            ]
+          },
+          "expected": {
+            "proposalState": "다시 켜기 실패"
+          }
+        }
+      ]
+    },
+    {
+      "id": "power-outage-schedule-change",
+      "household": "103-804",
+      "setup": {
+        "devices": [
+          {
+            "id": "plug-A",
+            "switch": "off",
+            "power": 0
+          },
+          {
+            "id": "plug-C",
+            "state": "묻지 않음",
+            "muteUntil": "2027-01-09T08:00:00+09:00"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-10T09:00:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-010"
+            ]
+          },
+          "expected": {
+            "delivery": "즉시",
+            "briefingDates": [
+              "2026-12-11",
+              "2026-12-12"
+            ]
+          }
+        },
+        {
+          "at": "2026-12-12T08:00:00+09:00",
+          "action": "presenceEvent",
+          "input": {
+            "signal": "외출 버튼"
+          },
+          "expected": {
+            "presence": "외출 중",
+            "proposalId": null
+          }
+        },
+        {
+          "at": "2026-12-12T09:30:00+09:00",
+          "action": "advanceClock",
+          "input": {},
+          "expected": {
+            "proposalId": "PR-003",
+            "proposalState": "승인 대기",
+            "targetDeviceIds": [
+              "plug-C"
+            ]
+          }
+        },
+        {
+          "at": "2026-12-12T09:30:00+09:00",
+          "action": "decideProposal",
+          "input": {
+            "proposalId": "PR-003",
+            "action": "승인"
+          },
+          "expected": {
+            "proposalState": "예약됨",
+            "turnOffAt": "2026-12-12T09:50:00+09:00",
+            "turnOnAt": "2026-12-12T11:10:00+09:00"
+          }
+        },
+        {
+          "at": "2026-12-12T09:40:00+09:00",
+          "action": "reviseNotice",
+          "input": {
+            "noticeId": "N-010",
+            "revision": 2,
+            "patch": {
+              "timetable": [
+                {
+                  "dong": "103",
+                  "lines": [],
+                  "start": "2026-12-12T10:30:00+09:00",
+                  "end": "2026-12-12T11:30:00+09:00"
+                }
+              ]
+            }
+          },
+          "expected": {
+            "changeNotificationCount": 1,
+            "turnOffAt": "2026-12-12T10:20:00+09:00",
+            "turnOnAt": "2026-12-12T11:40:00+09:00"
+          }
+        }
+      ]
+    },
+    {
+      "id": "notice-delivery-revision",
+      "household": "103-804",
+      "setup": {},
+      "steps": [
+        {
+          "at": "2026-12-09T09:00:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-008"
+            ]
+          },
+          "expected": {
+            "delivery": "즉시"
+          }
+        },
+        {
+          "at": "2026-12-09T09:10:00+09:00",
+          "action": "reviseNotice",
+          "input": {
+            "noticeId": "N-008",
+            "revision": 2,
+            "patch": {
+              "end": "2026-12-09T21:00:00+09:00"
+            }
+          },
+          "expected": {
+            "changeNotificationCount": 1,
+            "placeNoticeUntil": "2026-12-09T21:00:00+09:00"
+          }
+        },
+        {
+          "at": "2026-12-09T09:11:00+09:00",
+          "action": "republishNotice",
+          "input": {
+            "noticeId": "N-008",
+            "revision": 2
+          },
+          "expected": {
+            "changeNotificationCount": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "notice-line-matching",
+      "household": "103-804",
+      "setup": {},
+      "steps": [
+        {
+          "at": "2026-12-08T20:00:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-001"
+            ],
+            "structuredOverrides": {
+              "N-001": {
+                "timetable": [
+                  {
+                    "dong": "103",
+                    "lines": [
+                      "4"
+                    ],
+                    "start": "2026-12-10T10:30:00+09:00",
+                    "end": "2026-12-10T12:00:00+09:00"
+                  },
+                  {
+                    "dong": "103",
+                    "lines": [
+                      "4"
+                    ],
+                    "start": "2026-12-11T13:00:00+09:00",
+                    "end": "2026-12-11T14:30:00+09:00"
+                  },
+                  {
+                    "dong": "105",
+                    "lines": [],
+                    "start": "2026-12-10T14:30:00+09:00",
+                    "end": "2026-12-10T16:00:00+09:00"
+                  }
+                ]
+              }
+            }
+          },
+          "expected": {
+            "isTarget": true,
+            "comparison": [
+              {
+                "household": "103-1203",
+                "isTarget": false,
+                "delivery": "게시판"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "notice-delivery-breakdown",
+      "household": "103-804",
+      "setup": {},
+      "steps": [
+        {
+          "at": "2026-12-08T20:00:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-001",
+              "N-002"
+            ]
+          },
+          "expected": {
+            "breakdown": {
+              "immediate": 3,
+              "briefing": 3,
+              "board": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "interest-continue-receiving",
+      "household": "103-804",
+      "setup": {},
+      "steps": [
+        {
+          "at": "2026-12-08T20:00:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-002"
+            ]
+          },
+          "expected": {
+            "delivery": "아침 브리핑"
+          }
+        },
+        {
+          "at": "2026-12-09T07:30:00+09:00",
+          "action": "getDashboard",
+          "input": {},
+          "expected": {
+            "briefingNoticeIds": [
+              "N-002"
+            ]
+          }
+        },
+        {
+          "at": "2026-12-09T07:31:00+09:00",
+          "action": "noticeAction",
+          "input": {
+            "noticeId": "N-002",
+            "action": "계속 받기"
+          },
+          "expected": {
+            "field": "주민 행사",
+            "strength": 0.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "interest-mute-topic",
+      "household": "103-804",
+      "setup": {},
+      "steps": [
+        {
+          "at": "2026-12-09T12:30:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-009"
+            ]
+          },
+          "expected": {
+            "delivery": "즉시"
+          }
+        },
+        {
+          "at": "2026-12-09T12:31:00+09:00",
+          "action": "noticeAction",
+          "input": {
+            "noticeId": "N-009",
+            "action": "관심 없음"
+          },
+          "expected": {
+            "mutedTopics": [
+              "어린이 프로그램"
+            ],
+            "removedInterestIds": [
+              "I-001"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "interest-register-in-chat",
+      "household": "103-804",
+      "setup": {
+        "clearInterests": true
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T07:32:00+09:00",
+          "action": "registerInterest",
+          "input": {
+            "text": "아이 프로그램 알려줘"
+          },
+          "expected": {
+            "field": "어린이 프로그램",
+            "topic": "아이 프로그램",
+            "strength": 0.8
+          }
+        }
+      ]
+    },
+    {
+      "id": "interest-feedback-idempotence",
+      "household": "103-804",
+      "setup": {},
+      "steps": [
+        {
+          "at": "2026-12-09T12:30:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-009"
+            ]
+          },
+          "expected": {
+            "delivery": "즉시",
+            "score": 0.8
+          }
+        },
+        {
+          "at": "2026-12-09T12:31:00+09:00",
+          "action": "noticeAction",
+          "input": {
+            "noticeId": "N-009",
+            "action": "열람"
+          },
+          "expected": {
+            "strength": 0.9,
+            "applied": true
+          }
+        },
+        {
+          "at": "2026-12-09T12:32:00+09:00",
+          "action": "noticeAction",
+          "input": {
+            "noticeId": "N-009",
+            "action": "신청"
+          },
+          "expected": {
+            "strength": 1,
+            "applied": true
+          }
+        },
+        {
+          "at": "2026-12-09T12:33:00+09:00",
+          "action": "noticeAction",
+          "input": {
+            "noticeId": "N-009",
+            "action": "열람"
+          },
+          "expected": {
+            "strength": 1,
+            "applied": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "unread-interest-dormancy",
+      "household": "103-804",
+      "setup": {
+        "interests": [
+          {
+            "id": "I-001",
+            "strength": 0.45
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T12:30:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-009"
+            ]
+          },
+          "expected": {
+            "delivery": "아침 브리핑",
+            "score": 0.45
+          }
+        },
+        {
+          "at": "2026-12-10T07:30:00+09:00",
+          "action": "getDashboard",
+          "input": {},
+          "expected": {
+            "briefingNoticeIds": [
+              "N-009"
+            ]
+          }
+        },
+        {
+          "at": "2026-12-11T07:30:00+09:00",
+          "action": "advanceClock",
+          "input": {},
+          "expected": {
+            "interestId": "I-001",
+            "strength": 0.35,
+            "state": "휴면"
+          }
+        }
+      ]
+    },
+    {
+      "id": "inactive-interest-expiration",
+      "household": "103-804",
+      "setup": {},
+      "steps": [
+        {
+          "at": "2027-06-08T19:20:00+09:00",
+          "action": "advanceClock",
+          "input": {},
+          "expected": {
+            "removedInterestIds": [
+              "I-001"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "inquiry-answer-notifications",
+      "household": "103-804",
+      "setup": {},
+      "steps": [
+        {
+          "at": "2026-12-09T15:05:00+09:00",
+          "action": "runInquiryCase",
+          "input": {
+            "inquiryCaseId": "parking-lights"
+          },
+          "expected": {
+            "inquiryId": "Q-001",
+            "count": 2,
+            "notifiedHouseholds": [
+              "103-804",
+              "105-502"
+            ],
+            "notificationsPerHousehold": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "deadline-exactly-48-hours",
+      "household": "103-804",
+      "setup": {
+        "interests": [
+          {
+            "id": "I-001",
+            "strength": 0.6
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T12:30:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-009"
+            ],
+            "structuredOverrides": {
+              "N-009": {
+                "deadline": {
+                  "at": "2026-12-11T12:30:00+09:00",
+                  "firstCome": false,
+                  "note": null
+                }
+              }
+            }
+          },
+          "expected": {
+            "score": 0.6,
+            "delivery": "즉시"
+          }
+        }
+      ]
+    },
+    {
+      "id": "deadline-over-48-hours",
+      "household": "103-804",
+      "setup": {
+        "interests": [
+          {
+            "id": "I-001",
+            "strength": 0.6
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T12:30:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-009"
+            ],
+            "structuredOverrides": {
+              "N-009": {
+                "deadline": {
+                  "at": "2026-12-11T12:30:01+09:00",
+                  "firstCome": false,
+                  "note": null
+                }
+              }
+            }
+          },
+          "expected": {
+            "score": 0.6,
+            "delivery": "아침 브리핑"
+          }
+        }
+      ]
+    },
+    {
+      "id": "briefing-score-threshold",
+      "household": "103-804",
+      "setup": {
+        "interests": [
+          {
+            "id": "I-001",
+            "strength": 0.4
+          }
+        ]
+      },
+      "steps": [
+        {
+          "at": "2026-12-09T12:30:00+09:00",
+          "action": "publishNotices",
+          "input": {
+            "noticeIds": [
+              "N-009"
+            ],
+            "structuredOverrides": {
+              "N-009": {
+                "deadline": {
+                  "at": "2026-12-11T12:30:00+09:00",
+                  "firstCome": false,
+                  "note": null
+                }
+              }
+            }
+          },
+          "expected": {
+            "score": 0.4,
+            "delivery": "아침 브리핑"
+          }
+        }
+      ]
+    }
+  ]
+}
