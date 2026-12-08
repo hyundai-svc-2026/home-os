@@ -1,0 +1,11 @@
+# 로컬 에이전트 하네스
+/AGENTS.md
+
+# Python 개발 환경
+__pycache__/
+.venv/
+
+# 로컬 환경 변수
+.env
+.env.*
+!.env.example
