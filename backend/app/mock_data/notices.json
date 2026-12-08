@@ -1,0 +1,358 @@
+{
+  "notices": [
+    {
+      "id": "N-001",
+      "source": "사진",
+      "original": "12월 세대 소독. 103동은 12월 10일 목요일 10:30–12:00, 부재 세대는 12월 11일 금요일 13:00–14:30 추가 소독. 105동은 12월 10일 목요일 14:30–16:00. 해당 시간에 세대 방문에 협조해 주세요.",
+      "attachment": {
+        "filename": "N-001-disinfection.png",
+        "mediaType": "image/png"
+      },
+      "publishAt": "2026-12-08T20:00:00+09:00",
+      "scenario": "connected-demo",
+      "structured": {
+        "title": "12월 세대 소독",
+        "type": "세대 소독",
+        "topic": "생활 점검",
+        "revision": 1,
+        "start": null,
+        "end": null,
+        "target": {
+          "dong": "",
+          "lines": []
+        },
+        "timetable": [
+          {
+            "dong": "103",
+            "lines": [],
+            "start": "2026-12-10T10:30:00+09:00",
+            "end": "2026-12-10T12:00:00+09:00"
+          },
+          {
+            "dong": "103",
+            "lines": [],
+            "start": "2026-12-11T13:00:00+09:00",
+            "end": "2026-12-11T14:30:00+09:00"
+          },
+          {
+            "dong": "105",
+            "lines": [],
+            "start": "2026-12-10T14:30:00+09:00",
+            "end": "2026-12-10T16:00:00+09:00"
+          }
+        ],
+        "actionNeeded": true,
+        "deadline": {
+          "at": null,
+          "firstCome": false,
+          "note": null
+        },
+        "place": null,
+        "alternative": null
+      }
+    },
+    {
+      "id": "N-002",
+      "source": "글",
+      "original": "부녀회 바자회 참가자 모집. 바자회는 12월 14일에 열립니다. 참가를 희망하는 주민을 모집합니다.",
+      "attachment": null,
+      "publishAt": "2026-12-08T20:00:00+09:00",
+      "scenario": "connected-demo",
+      "structured": {
+        "title": "부녀회 바자회 참가자 모집",
+        "type": "모집",
+        "topic": "주민 행사",
+        "revision": 1,
+        "start": "2026-12-14T00:00:00+09:00",
+        "end": null,
+        "target": {
+          "dong": "",
+          "lines": []
+        },
+        "timetable": [],
+        "actionNeeded": false,
+        "deadline": {
+          "at": null,
+          "firstCome": false,
+          "note": null
+        },
+        "place": null,
+        "alternative": null
+      }
+    },
+    {
+      "id": "N-003",
+      "source": "글",
+      "original": "하반기 수질검사 결과를 게시합니다. 검사 대상 항목은 모두 기준을 충족했습니다.",
+      "attachment": null,
+      "publishAt": "2026-12-08T20:00:00+09:00",
+      "scenario": "connected-demo",
+      "structured": {
+        "title": "하반기 수질검사 결과",
+        "type": "결과 안내",
+        "topic": "생활 점검",
+        "revision": 1,
+        "start": null,
+        "end": null,
+        "target": {
+          "dong": "",
+          "lines": []
+        },
+        "timetable": [],
+        "actionNeeded": false,
+        "deadline": {
+          "at": null,
+          "firstCome": false,
+          "note": null
+        },
+        "place": null,
+        "alternative": null
+      }
+    },
+    {
+      "id": "N-004",
+      "source": "글",
+      "original": "입주자대표회의 회의록을 게시합니다. 11월 회의에서 단지 청소 일정을 검토했습니다.",
+      "attachment": null,
+      "publishAt": "2026-12-08T20:00:00+09:00",
+      "scenario": "connected-demo",
+      "structured": {
+        "title": "입주자대표회의 회의록",
+        "type": "결과 안내",
+        "topic": "관리비·회의",
+        "revision": 1,
+        "start": null,
+        "end": null,
+        "target": {
+          "dong": "",
+          "lines": []
+        },
+        "timetable": [],
+        "actionNeeded": false,
+        "deadline": {
+          "at": null,
+          "firstCome": false,
+          "note": null
+        },
+        "place": null,
+        "alternative": null
+      }
+    },
+    {
+      "id": "N-005",
+      "source": "글",
+      "original": "11월 관리비 부과 내역을 공개합니다. 세대별 고지서를 확인하실 수 있습니다.",
+      "attachment": null,
+      "publishAt": "2026-12-08T20:00:00+09:00",
+      "scenario": "connected-demo",
+      "structured": {
+        "title": "11월 관리비 부과 내역 공개",
+        "type": "결과 안내",
+        "topic": "관리비·회의",
+        "revision": 1,
+        "start": null,
+        "end": null,
+        "target": {
+          "dong": "",
+          "lines": []
+        },
+        "timetable": [],
+        "actionNeeded": false,
+        "deadline": {
+          "at": null,
+          "firstCome": false,
+          "note": null
+        },
+        "place": null,
+        "alternative": null
+      }
+    },
+    {
+      "id": "N-006",
+      "source": "글",
+      "original": "공동생활 질서유지 안내. 늦은 밤에는 큰 소음이 발생하지 않도록 협조해 주세요.",
+      "attachment": null,
+      "publishAt": "2026-12-08T20:00:00+09:00",
+      "scenario": "connected-demo",
+      "structured": {
+        "title": "공동생활 질서유지 안내",
+        "type": "기타",
+        "topic": "안전·질서",
+        "revision": 1,
+        "start": null,
+        "end": null,
+        "target": {
+          "dong": "",
+          "lines": []
+        },
+        "timetable": [],
+        "actionNeeded": false,
+        "deadline": {
+          "at": null,
+          "firstCome": false,
+          "note": null
+        },
+        "place": null,
+        "alternative": null
+      }
+    },
+    {
+      "id": "N-007",
+      "source": "글",
+      "original": "재활용품 분리배출 홍보. 내용물을 비우고 다른 재질을 분리한 후 배출해 주세요.",
+      "attachment": null,
+      "publishAt": "2026-12-08T20:00:00+09:00",
+      "scenario": "connected-demo",
+      "structured": {
+        "title": "재활용품 분리배출 홍보",
+        "type": "홍보",
+        "topic": "환경·분리배출",
+        "revision": 1,
+        "start": null,
+        "end": null,
+        "target": {
+          "dong": "",
+          "lines": []
+        },
+        "timetable": [],
+        "actionNeeded": false,
+        "deadline": {
+          "at": null,
+          "firstCome": false,
+          "note": null
+        },
+        "place": null,
+        "alternative": null
+      }
+    },
+    {
+      "id": "N-008",
+      "source": "글",
+      "original": "12월 9일 09:00–22:00 지하 2층 C구역 보수 공사로 해당 구역에 주차할 수 없습니다. B구역을 이용하세요.",
+      "attachment": null,
+      "publishAt": "2026-12-09T09:00:00+09:00",
+      "scenario": "connected-demo",
+      "structured": {
+        "title": "지하 2층 C구역 보수 공사",
+        "type": "주차 구역 공사",
+        "topic": "시설·공사",
+        "revision": 1,
+        "start": "2026-12-09T09:00:00+09:00",
+        "end": "2026-12-09T22:00:00+09:00",
+        "target": {
+          "dong": "",
+          "lines": []
+        },
+        "timetable": [],
+        "actionNeeded": true,
+        "deadline": {
+          "at": null,
+          "firstCome": false,
+          "note": null
+        },
+        "place": "G-PARK",
+        "alternative": "B구역을 이용하세요."
+      }
+    },
+    {
+      "id": "N-009",
+      "source": "사진",
+      "original": "어린이 겨울 과학 교실. 12월 20일 14:00. 선착순 20명을 모집합니다.",
+      "attachment": {
+        "filename": "N-009-science-class.png",
+        "mediaType": "image/png"
+      },
+      "publishAt": "2026-12-09T12:30:00+09:00",
+      "scenario": "connected-demo",
+      "structured": {
+        "title": "어린이 겨울 과학 교실",
+        "type": "모집",
+        "topic": "어린이 프로그램",
+        "revision": 1,
+        "start": "2026-12-20T14:00:00+09:00",
+        "end": null,
+        "target": {
+          "dong": "",
+          "lines": []
+        },
+        "timetable": [],
+        "actionNeeded": false,
+        "deadline": {
+          "at": null,
+          "firstCome": true,
+          "note": "선착순 20명"
+        },
+        "place": null,
+        "alternative": null
+      }
+    },
+    {
+      "id": "N-010",
+      "source": "글",
+      "original": "103동 정전 점검을 12월 12일 토요일 10:00–11:00에 진행합니다. 점검 전 사용 중인 전기기기를 확인해 주세요.",
+      "attachment": null,
+      "publishAt": "2026-12-10T09:00:00+09:00",
+      "scenario": "power-outage",
+      "structured": {
+        "title": "103동 정전 점검",
+        "type": "정전 점검",
+        "topic": "생활 점검",
+        "revision": 1,
+        "start": null,
+        "end": null,
+        "target": {
+          "dong": "103",
+          "lines": []
+        },
+        "timetable": [
+          {
+            "dong": "103",
+            "lines": [],
+            "start": "2026-12-12T10:00:00+09:00",
+            "end": "2026-12-12T11:00:00+09:00"
+          }
+        ],
+        "actionNeeded": true,
+        "deadline": {
+          "at": null,
+          "firstCome": false,
+          "note": null
+        },
+        "place": null,
+        "alternative": null
+      }
+    },
+    {
+      "id": "N-011",
+      "source": "PDF",
+      "original": "103동 승강기 점검. 12월 9일 18:30–20:00 동안 이용이 중단됩니다.",
+      "attachment": {
+        "filename": "N-011-elevator.pdf",
+        "mediaType": "application/pdf"
+      },
+      "publishAt": "2026-12-09T18:00:00+09:00",
+      "scenario": "elevator",
+      "structured": {
+        "title": "103동 승강기 점검",
+        "type": "승강기 점검",
+        "topic": "생활 점검",
+        "revision": 1,
+        "start": "2026-12-09T18:30:00+09:00",
+        "end": "2026-12-09T20:00:00+09:00",
+        "target": {
+          "dong": "103",
+          "lines": []
+        },
+        "timetable": [],
+        "actionNeeded": true,
+        "deadline": {
+          "at": null,
+          "firstCome": false,
+          "note": null
+        },
+        "place": "G-103-ENT",
+        "alternative": null
+      }
+    }
+  ]
+}

@@ -1,6 +1,30 @@
 # Home OS 백엔드·AI/RAG 목 데이터
 
-[기능 명세서](FUNCTIONAL_SPECIFICATION.md) 10장의 시연 데이터를 [백엔드 API 명세](API_SPECIFICATION.md)의 입력과 기대 결과에 맞춰 정리한다. 아래 원문, 파일명, 조회값과 AI 응답은 모두 시연용 데이터다. 문서의 JSON과 표를 추후 테스트 픽스처와 시연 초기값으로 사용한다.
+[기능 명세서](FUNCTIONAL_SPECIFICATION.md) 10장의 시연 데이터를 [백엔드 API 명세](API_SPECIFICATION.md)의 입력과 기대 결과에 맞춰 정리한다. 아래 원문, 조회값과 AI 응답은 모두 시연용 데이터다. 실행 환경에서는 [백엔드 목 데이터 패키지](../backend/app/mock_data/)를 사용한다.
+
+## 데이터 불러오기
+
+저장소 루트에서 아래 명령으로 세대와 공지 개수를 확인할 수 있다.
+
+```sh
+python -c "from backend.app.mock_data import load_dataset; print(len(load_dataset('seed')['households']), len(load_dataset('notices')['notices']))"
+```
+
+FastAPI와 같은 실행 환경에서는 `from app.mock_data import load_dataset, load_notice_attachment`로 가져온다.
+
+| 데이터셋 이름 | 내용 |
+| --- | --- |
+| `seed` | 초기 시연 시각, 세대·기기·지점, 판단 기준값, 변경 이력의 빈 초기 상태 |
+| `notices` | 공지 원문, 업로드 파일명·미디어 유형, 전달 시각, AI가 반환할 정상 정리 결과 |
+| `agent` | 공지 정리 재시도·실패 응답, 관심 매칭·추출, 미답변 문의 매칭 사례 |
+| `rag` | 공지 근거 조각, 관리사무소 FAQ, 대화 근거·문의 묶기·답변 후 조회 사례 |
+| `scenarios` | 연결 시연과 단독 시험의 입력 순서, 시각, 기대값 |
+
+`load_dataset("seed")`는 호출할 때마다 새 객체를 반환한다. 각 시나리오를 시작할 때 해당 세대에 `setup`을 반영한다. 기기·관심사는 ID가 일치하는 항목의 지정된 필드만 바꾸고, `clearInterests:true`이면 관심사 목록을 비운다. 단계별로 `at` 시각에 `action`과 `input`을 적용하고 `expected`에 기록한 결과를 확인한다.
+
+기기 관측의 `source`는 서버 명령에 따른 `command`와 외부 활동인 `external`로 구분한다. RAG 공지 조각의 `scope`는 대상 동·라인을 지정하며, 답변에 표시할 근거 번호는 조각의 `sourceId`다.
+
+첨부 원본은 `load_notice_attachment("N-001")`처럼 공지 ID로 읽는다. PNG 2개와 PDF 1개가 패키지에 포함되며 파일명과 미디어 유형은 `notices`에서 확인할 수 있다.
 
 ## 1. 시작 상태
 

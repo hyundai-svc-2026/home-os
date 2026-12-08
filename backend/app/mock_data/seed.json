@@ -1,0 +1,176 @@
+{
+  "clock": {
+    "now": "2026-12-08T20:00:00+09:00"
+  },
+  "households": [
+    {
+      "id": "103-804",
+      "dong": "103",
+      "line": "4",
+      "briefingTime": "07:30",
+      "presence": {
+        "state": "집에 있음",
+        "since": "2026-12-08T19:20:00+09:00"
+      },
+      "interests": [
+        {
+          "id": "I-001",
+          "field": "어린이 프로그램",
+          "topic": "아이 프로그램",
+          "source": "대화",
+          "strength": 0.8,
+          "state": "활성",
+          "lastReactedAt": "2026-12-08T19:20:00+09:00",
+          "history": []
+        }
+      ],
+      "mutedTopics": [],
+      "shownTopics": [],
+      "parcels": [],
+      "devices": [
+        {
+          "id": "plug-A",
+          "label": "전기히터",
+          "class": "발열",
+          "state": "매번 확인",
+          "muteUntil": null,
+          "lastPower": 850,
+          "onReturn": false,
+          "protected": false,
+          "onboardingPending": false,
+          "switch": "on",
+          "power": 850
+        },
+        {
+          "id": "plug-B",
+          "label": "공유기",
+          "class": "상시 가동",
+          "state": "건드리지 않음",
+          "muteUntil": null,
+          "lastPower": 12,
+          "onReturn": false,
+          "protected": true,
+          "onboardingPending": false,
+          "switch": "on",
+          "power": 12
+        },
+        {
+          "id": "plug-C",
+          "label": "셋톱박스",
+          "class": "일반",
+          "state": "매번 확인",
+          "muteUntil": null,
+          "lastPower": 15,
+          "onReturn": true,
+          "protected": false,
+          "onboardingPending": false,
+          "switch": "on",
+          "power": 15
+        }
+      ]
+    },
+    {
+      "id": "103-1203",
+      "dong": "103",
+      "line": "3",
+      "briefingTime": "07:30",
+      "presence": {
+        "state": "집에 있음",
+        "since": "2026-12-08T19:20:00+09:00"
+      },
+      "interests": [],
+      "mutedTopics": [
+        "어린이 프로그램"
+      ],
+      "shownTopics": [],
+      "parcels": [],
+      "devices": []
+    },
+    {
+      "id": "105-502",
+      "dong": "105",
+      "line": "2",
+      "briefingTime": "07:30",
+      "presence": {
+        "state": "집에 있음",
+        "since": "2026-12-08T19:20:00+09:00"
+      },
+      "interests": [
+        {
+          "id": "I-002",
+          "field": "운동·건강",
+          "topic": "헬스장 소식",
+          "source": "계속 받기",
+          "strength": 0.6,
+          "state": "활성",
+          "lastReactedAt": "2026-12-08T19:20:00+09:00",
+          "history": []
+        }
+      ],
+      "mutedTopics": [],
+      "shownTopics": [],
+      "parcels": [],
+      "devices": []
+    }
+  ],
+  "places": [
+    {
+      "id": "G-103-ENT",
+      "label": "103동 공동현관",
+      "dong": "103"
+    },
+    {
+      "id": "G-PARK",
+      "label": "주차장 입구",
+      "dong": null
+    }
+  ],
+  "settings": {
+    "delivery": {
+      "immediateScore": 0.6,
+      "briefingScore": 0.4,
+      "deadlineHours": 48,
+      "relatedness": {
+        "high": 1,
+        "medium": 0.6,
+        "low": 0.2
+      }
+    },
+    "interest": {
+      "chatStrength": 0.8,
+      "followStrength": 0.6,
+      "onRead": 0.1,
+      "onApply": 0.2,
+      "onUnread": -0.1,
+      "minStrength": 0,
+      "maxStrength": 1,
+      "activeStrength": 0.4,
+      "unreadAfterHours": 24,
+      "expireAfterMonths": 6
+    },
+    "presence": {
+      "pollMinutes": 1,
+      "powerChangeWatts": 50,
+      "absenceHours": 24
+    },
+    "proposal": {
+      "highPowerWatts": 500,
+      "decisionMinutes": 30,
+      "muteForMonths": 1
+    },
+    "outage": {
+      "proposeBeforeStartMinutes": 30,
+      "turnOffBeforeStartMinutes": 10,
+      "turnOnAfterEndMinutes": 10,
+      "warnBeforeOffMinutes": 1
+    }
+  },
+  "publishedNotices": [],
+  "judgments": [],
+  "notifications": [],
+  "placeNotices": [],
+  "noticeActions": [],
+  "proposals": [],
+  "inquiries": [],
+  "chats": []
+}

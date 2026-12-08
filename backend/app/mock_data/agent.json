@@ -1,0 +1,201 @@
+{
+  "noticeParsing": [
+    {
+      "id": "parse-retry-recovers",
+      "noticeId": "N-009",
+      "responses": [
+        {
+          "title": "어린이 겨울 과학 교실",
+          "type": "모집",
+          "revision": 1,
+          "start": "2026-12-20T14:00:00+09:00",
+          "end": null,
+          "target": {
+            "dong": "",
+            "lines": []
+          },
+          "timetable": [],
+          "actionNeeded": false,
+          "deadline": {
+            "at": null,
+            "firstCome": true,
+            "note": "선착순 20명"
+          },
+          "place": null,
+          "alternative": null
+        },
+        {
+          "title": "어린이 겨울 과학 교실",
+          "type": "모집",
+          "topic": "어린이 프로그램",
+          "revision": 1,
+          "start": "2026-12-20T14:00:00+09:00",
+          "end": null,
+          "target": {
+            "dong": "",
+            "lines": []
+          },
+          "timetable": [],
+          "actionNeeded": false,
+          "deadline": {
+            "at": null,
+            "firstCome": true,
+            "note": "선착순 20명"
+          },
+          "place": null,
+          "alternative": null
+        }
+      ],
+      "expected": {
+        "accepted": true,
+        "attempts": 2,
+        "error": null
+      }
+    },
+    {
+      "id": "parse-retry-fails",
+      "noticeId": "N-009",
+      "responses": [
+        {
+          "title": "어린이 겨울 과학 교실",
+          "type": "모집",
+          "revision": 1,
+          "start": "2026-12-20T14:00:00+09:00",
+          "end": null,
+          "target": {
+            "dong": "",
+            "lines": []
+          },
+          "timetable": [],
+          "actionNeeded": false,
+          "deadline": {
+            "at": null,
+            "firstCome": true,
+            "note": "선착순 20명"
+          },
+          "place": null,
+          "alternative": null
+        },
+        {
+          "title": "어린이 겨울 과학 교실",
+          "type": "모집",
+          "revision": 1,
+          "start": "2026-12-20T14:00:00+09:00",
+          "end": null,
+          "target": {
+            "dong": "",
+            "lines": []
+          },
+          "timetable": [],
+          "actionNeeded": false,
+          "deadline": {
+            "at": null,
+            "firstCome": true,
+            "note": "선착순 20명"
+          },
+          "place": null,
+          "alternative": null
+        }
+      ],
+      "expected": {
+        "accepted": false,
+        "attempts": 2,
+        "error": "NOTICE_PARSE_UNAVAILABLE",
+        "status": 503
+      }
+    }
+  ],
+  "interestMatching": [
+    {
+      "id": "science-class-high",
+      "noticeId": "N-009",
+      "interestId": "I-001",
+      "response": {
+        "relevance": 1,
+        "reason": "어린이 대상 프로그램 모집임"
+      },
+      "expected": {
+        "callAgent": true,
+        "relevance": 1,
+        "score": 0.8
+      }
+    },
+    {
+      "id": "science-class-medium",
+      "noticeId": "N-009",
+      "interestId": "I-001",
+      "response": {
+        "relevance": 0.6,
+        "reason": "어린이 활동 일부만 포함함"
+      },
+      "expected": {
+        "callAgent": true,
+        "relevance": 0.6,
+        "score": 0.48
+      }
+    },
+    {
+      "id": "science-class-invalid-score",
+      "noticeId": "N-009",
+      "interestId": "I-001",
+      "response": {
+        "relevance": 0.9,
+        "reason": "어린이 대상 프로그램 모집임"
+      },
+      "expected": {
+        "callAgent": true,
+        "relevance": 0.2,
+        "score": 0.16
+      }
+    },
+    {
+      "id": "different-interest-field",
+      "noticeId": "N-009",
+      "interestId": "I-002",
+      "response": null,
+      "expected": {
+        "callAgent": false,
+        "relevance": 0.2,
+        "score": 0.12
+      }
+    }
+  ],
+  "interestExtraction": [
+    {
+      "text": "아이 프로그램 알려줘",
+      "response": {
+        "field": "어린이 프로그램",
+        "topic": "아이 프로그램"
+      }
+    },
+    {
+      "text": "헬스장 소식도 알려줘",
+      "response": {
+        "field": "운동·건강",
+        "topic": "헬스장 소식"
+      }
+    },
+    {
+      "text": "안녕하세요",
+      "response": null
+    }
+  ],
+  "inquiryMatching": [
+    {
+      "question": "B2 주차장 조명이 꺼져 있습니다",
+      "pendingInquiryIds": [],
+      "response": {
+        "matchedInquiryId": null
+      }
+    },
+    {
+      "question": "지하 2층 주차장 불이 안 켜져요",
+      "pendingInquiryIds": [
+        "Q-001"
+      ],
+      "response": {
+        "matchedInquiryId": "Q-001"
+      }
+    }
+  ]
+}

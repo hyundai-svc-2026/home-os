@@ -1,0 +1,668 @@
+{
+  "noticeChunks": [
+    {
+      "id": "N-001:title",
+      "sourceId": "N-001",
+      "section": "title",
+      "text": "12월 세대 소독",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-001:original",
+      "sourceId": "N-001",
+      "section": "original",
+      "text": "12월 세대 소독. 해당 시간에 세대 방문에 협조해 주세요.",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-001:structured",
+      "sourceId": "N-001",
+      "section": "structured",
+      "text": "12월 세대 소독 · 세대 소독 · 생활 점검",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-001:schedule:103",
+      "sourceId": "N-001",
+      "section": "schedule:103",
+      "text": "103동은 12월 10일 목요일 10:30–12:00, 부재 세대는 12월 11일 금요일 13:00–14:30 추가 소독.",
+      "scope": {
+        "dong": "103",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-001:schedule:105",
+      "sourceId": "N-001",
+      "section": "schedule:105",
+      "text": "105동은 12월 10일 목요일 14:30–16:00.",
+      "scope": {
+        "dong": "105",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-002:title",
+      "sourceId": "N-002",
+      "section": "title",
+      "text": "부녀회 바자회 참가자 모집",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-002:original",
+      "sourceId": "N-002",
+      "section": "original",
+      "text": "부녀회 바자회 참가자 모집. 바자회는 12월 14일에 열립니다. 참가를 희망하는 주민을 모집합니다.",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-002:structured",
+      "sourceId": "N-002",
+      "section": "structured",
+      "text": "부녀회 바자회 참가자 모집 · 모집 · 주민 행사",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-003:title",
+      "sourceId": "N-003",
+      "section": "title",
+      "text": "하반기 수질검사 결과",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-003:original",
+      "sourceId": "N-003",
+      "section": "original",
+      "text": "하반기 수질검사 결과를 게시합니다. 검사 대상 항목은 모두 기준을 충족했습니다.",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-003:structured",
+      "sourceId": "N-003",
+      "section": "structured",
+      "text": "하반기 수질검사 결과 · 결과 안내 · 생활 점검",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-004:title",
+      "sourceId": "N-004",
+      "section": "title",
+      "text": "입주자대표회의 회의록",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-004:original",
+      "sourceId": "N-004",
+      "section": "original",
+      "text": "입주자대표회의 회의록을 게시합니다. 11월 회의에서 단지 청소 일정을 검토했습니다.",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-004:structured",
+      "sourceId": "N-004",
+      "section": "structured",
+      "text": "입주자대표회의 회의록 · 결과 안내 · 관리비·회의",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-005:title",
+      "sourceId": "N-005",
+      "section": "title",
+      "text": "11월 관리비 부과 내역 공개",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-005:original",
+      "sourceId": "N-005",
+      "section": "original",
+      "text": "11월 관리비 부과 내역을 공개합니다. 세대별 고지서를 확인하실 수 있습니다.",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-005:structured",
+      "sourceId": "N-005",
+      "section": "structured",
+      "text": "11월 관리비 부과 내역 공개 · 결과 안내 · 관리비·회의",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-006:title",
+      "sourceId": "N-006",
+      "section": "title",
+      "text": "공동생활 질서유지 안내",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-006:original",
+      "sourceId": "N-006",
+      "section": "original",
+      "text": "공동생활 질서유지 안내. 늦은 밤에는 큰 소음이 발생하지 않도록 협조해 주세요.",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-006:structured",
+      "sourceId": "N-006",
+      "section": "structured",
+      "text": "공동생활 질서유지 안내 · 기타 · 안전·질서",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-007:title",
+      "sourceId": "N-007",
+      "section": "title",
+      "text": "재활용품 분리배출 홍보",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-007:original",
+      "sourceId": "N-007",
+      "section": "original",
+      "text": "재활용품 분리배출 홍보. 내용물을 비우고 다른 재질을 분리한 후 배출해 주세요.",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-007:structured",
+      "sourceId": "N-007",
+      "section": "structured",
+      "text": "재활용품 분리배출 홍보 · 홍보 · 환경·분리배출",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-008:title",
+      "sourceId": "N-008",
+      "section": "title",
+      "text": "지하 2층 C구역 보수 공사",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-008:original",
+      "sourceId": "N-008",
+      "section": "original",
+      "text": "12월 9일 09:00–22:00 지하 2층 C구역 보수 공사로 해당 구역에 주차할 수 없습니다. B구역을 이용하세요.",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-008:structured",
+      "sourceId": "N-008",
+      "section": "structured",
+      "text": "지하 2층 C구역 보수 공사 · 주차 구역 공사 · 시설·공사",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-009:title",
+      "sourceId": "N-009",
+      "section": "title",
+      "text": "어린이 겨울 과학 교실",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-009:original",
+      "sourceId": "N-009",
+      "section": "original",
+      "text": "어린이 겨울 과학 교실. 12월 20일 14:00. 선착순 20명을 모집합니다.",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-009:structured",
+      "sourceId": "N-009",
+      "section": "structured",
+      "text": "어린이 겨울 과학 교실 · 모집 · 어린이 프로그램",
+      "scope": {
+        "dong": "",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-010:title",
+      "sourceId": "N-010",
+      "section": "title",
+      "text": "103동 정전 점검",
+      "scope": {
+        "dong": "103",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-010:original",
+      "sourceId": "N-010",
+      "section": "original",
+      "text": "103동 정전 점검을 12월 12일 토요일 10:00–11:00에 진행합니다. 점검 전 사용 중인 전기기기를 확인해 주세요.",
+      "scope": {
+        "dong": "103",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-010:structured",
+      "sourceId": "N-010",
+      "section": "structured",
+      "text": "103동 정전 점검 · 정전 점검 · 생활 점검",
+      "scope": {
+        "dong": "103",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-010:schedule:103",
+      "sourceId": "N-010",
+      "section": "schedule:103",
+      "text": "103동 정전 점검을 12월 12일 토요일 10:00–11:00에 진행합니다.",
+      "scope": {
+        "dong": "103",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-011:title",
+      "sourceId": "N-011",
+      "section": "title",
+      "text": "103동 승강기 점검",
+      "scope": {
+        "dong": "103",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-011:original",
+      "sourceId": "N-011",
+      "section": "original",
+      "text": "103동 승강기 점검. 12월 9일 18:30–20:00 동안 이용이 중단됩니다.",
+      "scope": {
+        "dong": "103",
+        "lines": []
+      }
+    },
+    {
+      "id": "N-011:structured",
+      "sourceId": "N-011",
+      "section": "structured",
+      "text": "103동 승강기 점검 · 승강기 점검 · 생활 점검",
+      "scope": {
+        "dong": "103",
+        "lines": []
+      }
+    }
+  ],
+  "faq": [
+    {
+      "id": "K-001",
+      "question": "음식물 쓰레기 배출 시간",
+      "aliases": [
+        "음식물 쓰레기 언제 버려요?"
+      ],
+      "answer": "매일 오전 6시부터 밤 10시까지",
+      "answeredOn": "2026-11-03"
+    },
+    {
+      "id": "K-002",
+      "question": "경비실 보관 택배 수령",
+      "aliases": [],
+      "answer": "경비실에서 동과 호수를 알려 주시면 보관 중인 택배를 확인해 드립니다.",
+      "answeredOn": "2026-11-10"
+    },
+    {
+      "id": "K-003",
+      "question": "커뮤니티 시설 분실물 문의",
+      "aliases": [],
+      "answer": "물건을 잃어버린 장소와 시각을 관리사무소에 알려 주세요.",
+      "answeredOn": "2026-11-17"
+    },
+    {
+      "id": "K-004",
+      "question": "공용시설 수리 요청 방법",
+      "aliases": [],
+      "answer": "관리사무소에 고장 위치와 증상을 알려 주시면 점검을 접수합니다.",
+      "answeredOn": "2026-11-24"
+    }
+  ],
+  "chatCases": [
+    {
+      "id": "additional-disinfection",
+      "request": {
+        "household": "103-804",
+        "noticeId": "N-001",
+        "question": "그 시간에 집에 없어요"
+      },
+      "retrievedIds": [
+        "N-001:schedule:103"
+      ],
+      "expected": {
+        "answer": "추가 소독이 12월 11일(금) 13:00–14:30에 있습니다.",
+        "grounds": [
+          {
+            "kind": "공지",
+            "id": "N-001",
+            "excerpt": "103동 추가 소독: 12월 11일 13:00–14:30",
+            "answeredOn": null
+          }
+        ],
+        "inquiry": false
+      }
+    },
+    {
+      "id": "missing-notice-price",
+      "request": {
+        "household": "103-804",
+        "noticeId": "N-001",
+        "question": "소독 비용은 얼마예요?"
+      },
+      "retrievedIds": [],
+      "expected": {
+        "answer": "관리사무소에 문의를 전달했습니다",
+        "grounds": [],
+        "inquiry": true
+      }
+    },
+    {
+      "id": "different-building",
+      "request": {
+        "household": "103-804",
+        "noticeId": "N-001",
+        "question": "105동 시간에 받아도 되나요?"
+      },
+      "retrievedIds": [],
+      "expected": {
+        "answer": "관리사무소에 문의를 전달했습니다",
+        "grounds": [],
+        "inquiry": true
+      }
+    },
+    {
+      "id": "faq-outside-notice",
+      "request": {
+        "household": "103-804",
+        "noticeId": "N-001",
+        "question": "음식물 쓰레기 언제 버려요?"
+      },
+      "retrievedIds": [],
+      "expected": {
+        "answer": "관리사무소에 문의를 전달했습니다",
+        "grounds": [],
+        "inquiry": true
+      }
+    },
+    {
+      "id": "unknown-ground",
+      "request": {
+        "household": "103-804",
+        "noticeId": "N-001",
+        "question": "그 시간에 집에 없어요"
+      },
+      "retrievedIds": [
+        "N-001:schedule:103"
+      ],
+      "expected": {
+        "answer": "관리사무소에 문의를 전달했습니다",
+        "grounds": [],
+        "inquiry": true
+      },
+      "modelResponse": {
+        "answer": "추가 소독이 12월 11일(금) 13:00–14:30에 있습니다.",
+        "grounds": [
+          {
+            "kind": "공지",
+            "id": "N-999",
+            "excerpt": "103동 추가 소독: 12월 11일 13:00–14:30",
+            "answeredOn": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "faq-K-001",
+      "request": {
+        "household": "103-804",
+        "noticeId": null,
+        "question": "음식물 쓰레기 언제 버려요?"
+      },
+      "retrievedIds": [
+        "K-001"
+      ],
+      "expected": {
+        "answer": "매일 오전 6시부터 밤 10시까지",
+        "grounds": [
+          {
+            "kind": "관리사무소 답변",
+            "id": "K-001",
+            "excerpt": "매일 오전 6시부터 밤 10시까지",
+            "answeredOn": "2026-11-03"
+          }
+        ],
+        "inquiry": false
+      }
+    },
+    {
+      "id": "faq-K-002",
+      "request": {
+        "household": "103-804",
+        "noticeId": null,
+        "question": "경비실 보관 택배 수령"
+      },
+      "retrievedIds": [
+        "K-002"
+      ],
+      "expected": {
+        "answer": "경비실에서 동과 호수를 알려 주시면 보관 중인 택배를 확인해 드립니다.",
+        "grounds": [
+          {
+            "kind": "관리사무소 답변",
+            "id": "K-002",
+            "excerpt": "경비실에서 동과 호수를 알려 주시면 보관 중인 택배를 확인해 드립니다.",
+            "answeredOn": "2026-11-10"
+          }
+        ],
+        "inquiry": false
+      }
+    },
+    {
+      "id": "faq-K-003",
+      "request": {
+        "household": "103-804",
+        "noticeId": null,
+        "question": "커뮤니티 시설 분실물 문의"
+      },
+      "retrievedIds": [
+        "K-003"
+      ],
+      "expected": {
+        "answer": "물건을 잃어버린 장소와 시각을 관리사무소에 알려 주세요.",
+        "grounds": [
+          {
+            "kind": "관리사무소 답변",
+            "id": "K-003",
+            "excerpt": "물건을 잃어버린 장소와 시각을 관리사무소에 알려 주세요.",
+            "answeredOn": "2026-11-17"
+          }
+        ],
+        "inquiry": false
+      }
+    },
+    {
+      "id": "faq-K-004",
+      "request": {
+        "household": "103-804",
+        "noticeId": null,
+        "question": "공용시설 수리 요청 방법"
+      },
+      "retrievedIds": [
+        "K-004"
+      ],
+      "expected": {
+        "answer": "관리사무소에 고장 위치와 증상을 알려 주시면 점검을 접수합니다.",
+        "grounds": [
+          {
+            "kind": "관리사무소 답변",
+            "id": "K-004",
+            "excerpt": "관리사무소에 고장 위치와 증상을 알려 주시면 점검을 접수합니다.",
+            "answeredOn": "2026-11-24"
+          }
+        ],
+        "inquiry": false
+      }
+    }
+  ],
+  "inquiryCases": [
+    {
+      "id": "parking-lights",
+      "inputs": [
+        {
+          "household": "103-804",
+          "noticeId": null,
+          "question": "B2 주차장 조명이 꺼져 있습니다",
+          "expected": {
+            "answer": "관리사무소에 문의를 전달했습니다",
+            "grounds": [],
+            "inquiryId": "Q-001",
+            "count": 1
+          }
+        },
+        {
+          "household": "103-804",
+          "noticeId": null,
+          "question": "B2 주차장 조명이 꺼져 있습니다",
+          "expected": {
+            "answer": "관리사무소에 문의를 전달했습니다",
+            "grounds": [],
+            "inquiryId": "Q-001",
+            "count": 1
+          }
+        },
+        {
+          "household": "105-502",
+          "noticeId": null,
+          "question": "지하 2층 주차장 불이 안 켜져요",
+          "expected": {
+            "answer": "관리사무소에 문의를 전달했습니다",
+            "grounds": [],
+            "inquiryId": "Q-001",
+            "count": 2
+          }
+        }
+      ],
+      "adminAnswer": {
+        "request": {
+          "inquiryId": "Q-001",
+          "answer": "관리실에서 확인 후 교체하겠습니다."
+        },
+        "expected": {
+          "id": "Q-001",
+          "question": "B2 주차장 조명이 꺼져 있습니다",
+          "households": [
+            "103-804",
+            "105-502"
+          ],
+          "count": 2,
+          "state": "답변 완료",
+          "answer": "관리실에서 확인 후 교체하겠습니다.",
+          "answeredAt": "2026-12-09T15:05:00+09:00"
+        },
+        "notifiedHouseholds": [
+          "103-804",
+          "105-502"
+        ],
+        "notificationsPerHousehold": 1
+      },
+      "followUp": {
+        "id": "answered-parking-lights",
+        "request": {
+          "household": "103-804",
+          "noticeId": null,
+          "question": "B2 주차장 조명이 꺼져 있습니다"
+        },
+        "retrievedIds": [
+          "Q-001"
+        ],
+        "expected": {
+          "answer": "관리실에서 확인 후 교체하겠습니다.",
+          "grounds": [
+            {
+              "kind": "관리사무소 답변",
+              "id": "Q-001",
+              "excerpt": "관리실에서 확인 후 교체하겠습니다.",
+              "answeredOn": "2026-12-09"
+            }
+          ],
+          "inquiry": false
+        }
+      }
+    }
+  ]
+}
