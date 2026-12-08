@@ -33,228 +33,454 @@ HTTP 오류와 승인 후 제어 결과는 독립적이다. 접수된 제안의 
 
 ## 2. 엔드포인트와 필수 기능
 
-| 화면·구성요소 | 메서드 및 경로 | 역할 | 기능 |
-| --- | --- | --- | --- |
-| M1 | `POST /admin/notices` | 원본 접수·정리 초안 생성 | S01, S02 |
-| M1 | `GET /admin/notices` | 정리 중·전달 공지 목록 | S03 |
-| M1 | `GET /admin/notices/{noticeId}` | 원문·정리본·세대별 전달 결과 | S03 |
-| M1·P2 | `GET /notices/{noticeId}/original` | 공지 원본 사진·PDF 조회 | S01, S03, 기능 명세 P2 |
-| M1 | `PATCH /admin/notices/{noticeId}` | 운영자 정리본 수정 | S03, T05 |
-| M1 | `POST /admin/notices/{noticeId}/publish` | 전달 또는 변경 반영 | S03–S07, T01–T03, T05, T09, A11 |
-| M1 | `POST /admin/notices/batch-publish` | 여러 공지 전달 및 방식별 집계 | S12 |
-| P1 | `GET /households/{household}/dashboard` | 알림·브리핑·오늘 우리 집·게시판 | T02–T04, T09–T11, A09 |
-| P2 | `GET /households/{household}/notices/{noticeId}` | 한 줄 요약·원문·일정·5단계 근거 | S04–S08, T04 |
-| P2 | `POST /households/{household}/notices/{noticeId}/actions` | 열람·신청·관심 피드백 | S09, S11 |
-| P4 | `GET /households/{household}/interests` | 관심사·변경 이력·그만 받는 주제 | S09–S11 |
-| P4 | `POST /households/{household}/interests` | 대화 문장으로 관심사 등록 | S10, S11 |
-| D1 | `GET /demo/clock`, `PUT /demo/clock` | 시연용 시각 조회·설정 | 기능 명세 7.9, T03, T10, A11, A19 |
-| D1 | `POST /presence-events` | 엘리베이터 호출·외출 버튼 입력 | T12, A04 |
-| D1 | `DELETE /demo/households/{household}/notifications` | 촬영 전 알림 비우기 | 기능 명세 3장·11장 |
-| D1 | `POST /demo/households/{household}/parcels` | 보관 택배 등록 | T09–T11 |
-| P1·D1 | `POST /households/{household}/parcels/{parcelId}/pickup` | 택배 수령 완료 | T11 |
-| P1·P3 | `GET /households/{household}/proposals/{proposalId}` | 제안·제외 사유·예약·결과 조회 | A03–A06, A09, A11, A14, A19–A21 |
-| P3 | `POST /households/{household}/proposals/{proposalId}/decision` | 승인·거절·집에 있음 정정·예약 취소 | A05–A09, A11, A15, A17, A19–A21 |
-| P3 | `POST /households/{household}/proposals/{proposalId}/follow-ups` | 끄기 이후 설정 질문 응답 | A15, A21 |
-| P5 | `GET /households/{household}/devices` | 전원·전력과 백엔드 분류·상태 조회 | A01–A02, A13, A18 |
-| P3·P5 | `PATCH /households/{household}/devices/{deviceId}` | 분류 응답·온보딩 건너뛰기·귀가 전 켜기 설정 | A02, A13–A14, A21 |
-| P1·P2 | `POST /households/{household}/chat`, `GET /households/{household}/chat` | 공지 대화·관리사무소 기존 답변 검색·대화 이력 | C01–C04 |
-| M1 | `GET /admin/inquiries` | 묶인 입주민 문의 목록 | C04 |
-| M1 | `PUT /admin/inquiries/{inquiryId}/answer` | 답변 등록 및 문의 세대 알림 | C03, C04 |
-| 내부 | IoT 입력 후처리·기기 어댑터·시연 시간 처리 | 카드키·입출차, 지점 매칭, 기기 명령·확인, 예약·부재 평가 | T06–T10, T12, A03–A05, A07–A08, A11, A17–A21 |
+각 API에서 사용하는 경로 파라미터는 모두 문자열이며 필수다. 본문과 쿼리는 명시된 API에만 보낸다. 전달 판단, 기기 제어 조건과 RAG 근거 범위는 [기능 명세서 7장](FUNCTIONAL_SPECIFICATION.md#7-처리-규칙)을 따른다.
 
-## 3. 공지와 세대별 전달
-
-### 등록과 운영자 확인
-
-`POST /admin/notices`는 multipart의 `source`(`글`·`사진`·`PDF`)를 받는다. 글은 `text`, 사진과 PDF는 `file` 필드 하나를 사용한다. 사진은 JPEG·PNG, PDF는 `application/pdf`를 받는다. 원본과 분석 결과를 연결해 저장하고 `201`로 공지 문서를 반환한다. 글 원문은 입력값, 첨부 원문은 보존한 파일과 화면에 표시할 원문 텍스트를 함께 연결한다. 목 시연에서는 해당 원본에 미리 연결된 정리 결과를 반환한다.
-
-| 공지 문서 필드 | 형식과 규칙 |
-| --- | --- |
-| `id`, `source`, `original`, `originalUrl` | 공지 번호, 입력 유형, 원문 텍스트, 첨부를 열 수 있는 URL 또는 `null` |
-| `revision` | 검토 중 버전 번호. 처음에는 `1` |
-| `activeVersion`, `publishedAt` | 현재 전달 버전과 전달 시각. 최초 전달 전에는 각각 `null` |
-| `status` | `검토 중` 또는 `전달됨`. 전달 후 수정본이 있으면 `검토 중`이며 기존 버전은 계속 노출 |
-| `title`, `type`, `topic` | 제목, 공지 유형, 주제 |
-| `start`, `end` | 기본 일정. 각각 시각 또는 `null`. 둘 다 있으면 `start < end` |
-| `target` | `{"dong":"103","lines":[]}` 형식. `dong:""`는 전체 동, 빈 `lines`는 전체 라인 |
-| `timetable` | `[{dong,lines,start,end}]`. `dong`은 문자열, `lines`는 문자열 배열. 각 행의 시작 시각은 필수이며 종료가 없으면 `null` |
-| `actionNeeded` | 입주민 준비가 필요하면 `true` |
-| `deadline` | `{at,firstCome,note}`. `at`과 `note`는 각각 시각·문자열 또는 `null`, `firstCome`은 불리언 |
-| `place`, `alternative` | 등록된 지점 번호 또는 `null`, 원문에 명시된 대안 또는 `null` |
-
-- `originalUrl`은 첨부가 있을 때 `/notices/{noticeId}/original`이다. 해당 경로는 `200`과 등록한 파일의 바이트, 원본 미디어 유형을 반환한다. 파일이 없는 글 공지와 등록되지 않은 공지는 `404`다.
-- `type`은 정전 점검, 단수, 세대 소독, 승강기 점검, 주차 구역 공사, 시설 이용 중단, 모집, 행사, 홍보, 결과 안내, 기타 중 하나다.
-- `topic`은 어린이 프로그램, 주민 행사, 운동·건강, 문화·강좌, 생활 점검, 시설·공사, 관리비·회의, 안전·질서, 환경·분리배출, 기타 중 하나다. 장소 안내를 만들 공지는 지점과 완전한 일정 구간이 필요하다. 정전 점검은 동별 시간표에 시작·종료를 모두 넣는다.
-- `PATCH /admin/notices/{noticeId}`는 정리 필드만 부분 수정한다. 배열과 중첩 객체를 제출하면 해당 필드를 통째로 바꾼다. 운영자가 바꾼 값은 다음 전달에 사용하고 원본은 유지한다. 현재 전달본을 처음 수정하면 다음 버전의 검토본이 만들어진다. `GET /admin/notices`는 `status?`로 필터링할 수 있고 최신 등록부터 반환한다. 상세는 공지 문서와 현재 전달된 `deliveries`를 함께 반환한다.
-- 첨부는 원본 형식으로 정리 단계에 전달한다. 정리 AI 계약은 고정 주제·지점 목록, temperature 0, JSON 스키마 검증을 사용한다. 형식이 틀리면 한 번 더 조회한다. 같은 공지 버전·관심사 입력은 저장된 관련도와 이유를 사용한다. 관심사 문구·분야나 공지 분석 내용이 달라지면 새 조합으로 평가한다.
-
-### 전달, 수정 전달, 일괄 적용
-
-`POST /admin/notices/{noticeId}/publish`는 `{"revision":1}`을 받아 세대별 판단을 실행하고 `200`으로 `{noticeId,version,publishedAt,deliveries,breakdown}`을 반환한다. `deliveries` 행은 `{household,isTarget,category,score,delivery}`다. `breakdown`의 `immediate`, `briefing`, `board`는 세대별 기본 전달 방식 건수다. 필요한 정보의 추가 브리핑과 장소 안내는 이 합계에 중복 집계하지 않는다. 현재 전달된 버전의 재요청은 처음 저장한 결과를 반환하며 알림을 재생성하지 않는다. 전달할 최신 검토본 또는 현재 전달본에 해당하지 않는 버전은 `409`다.
-
-`POST /admin/notices/batch-publish`는 `{"notices":[{"noticeId":"N-001","revision":1},{"noticeId":"N-002","revision":1}]}` 형식의 비어 있지 않은 목록을 받는다. 모두 유효할 때 전달하며 `200`으로 `{items,breakdown}`을 반환한다. `items`는 공지별 전달 응답이고 `breakdown`은 그 합계다. 목록을 먼저 개별 등록·검토한다. 요청 안에서 같은 공지 번호가 중복되면 `422`, 검토 버전이 최신값과 다르면 `409`다.
-
-기전달 공지의 새 버전을 전달하면 세대별 판단·일정·장소 안내·정전 예약을 최신본으로 갱신한다. 변경 알림은 이전 또는 현재 수신 대상이고 영향이 바뀐 세대에 새 버전당 한 번 보낸다. 변경 전달의 즉시 알림은 이 변경 알림으로 표시한다. 기존 장소 안내의 당일 표시 이력은 유지하고 종료된 안내는 다시 활성화하지 않는다. 진행 중인 정전 예약은 7절의 규칙에 따라 갱신한다.
-
-### 대상과 전달 방식
-
-세대의 동·라인을 `target`과 대조한다. 시간표가 있는 공지는 대상 조건에 더해 해당 세대의 동·라인 행이 있어야 한다. 일치한 시간표 행을 시작 시각순 `mySchedules`로 저장한다. `mySchedule`은 그중 첫 일정 또는 `null`이다. 시간표가 없는 공지는 `mySchedules:[]`로 두고, 대상 세대의 브리핑·오늘 우리 집·장소 안내에서 공지 공통 일정을 사용한다.
-
-| 우선순위 | 조건 | 기본 전달과 후속 처리 |
+| 경로 파라미터 | 예시 | 의미 |
 | --- | --- | --- |
-| 1 | 대상 아님 | 게시판 |
-| 2 | 대상이고 준비 필요 | 필요한 정보. 즉시 알림 1회, 해당 일정의 전날·당일 브리핑, 지점이 있으면 장소 안내. 그만 받는 주제여도 적용 |
-| 3 | 그만 받는 주제 | 게시판 |
-| 4 | 점수 ≥ 0.6이며 선착순 또는 마감까지 0–48시간 | 원하는 정보. 즉시 |
-| 5 | 점수 ≥ 0.4 | 원하는 정보. 다음 아침 브리핑 |
-| 6 | 모집·행사이며 처음 보는 주제 | 다음 아침 브리핑 1회. 계속 받기 질문 포함 |
-| 7 | 나머지 | 게시판 |
+| `household` | `103-804` | 세대 번호 |
+| `noticeId` | `N-009` | 공지 번호 |
+| `parcelId` | `PC-001` | 택배 번호 |
+| `deviceId` | `plug-C` | 기기 번호 |
+| `proposalId` | `PR-001` | 제안 번호 |
+| `inquiryId` | `Q-001` | 관리사무소 문의 번호 |
 
-활성 관심사별로 관련도 `1.0`·`0.6`·`0.2`와 한 줄 이유를 얻어 `관련도 × 관심도`가 가장 높은 값을 저장한다. 분야가 다르거나 응답이 세 값과 일치하지 않으면 `0.2`를 사용한다. 분야 불일치에는 AI를 호출하지 않는다. 같은 점수에서는 관심사 ID가 빠른 항목을 고른다. 사전 분기에서 점수를 계산하지 않았으면 `score:null`을 반환한다. 주제 최초 노출은 그 주제를 처음 보는 주제 안내로 실제 표시했을 때 기록하며 세대별 동일 주제의 대기 안내는 1건으로 유지한다.
+### 공지 관리 · M1
 
-## 4. 입주민 화면과 관심사
+<details>
+<summary><code>POST /admin/notices</code> · 공지 원본을 등록하고 정리 초안을 만든다</summary>
 
-`GET /households/{household}/dashboard`의 화면 응답은 다음 필드를 항상 포함한다. D1에서 알림을 비워도 게시판과 브리핑의 원본 데이터는 유지한다.
+**관련 기능** · S01–S02
 
-| 필드 | 의미 |
-| --- | --- |
-| `household`, `asOf`, `presence` | 세대, 조회 시연 시각, `{state,since}` |
-| `notifications` | `{id,household,sourceId,kind,at,message,shown}` 목록. `kind`는 즉시, 장소, 제안, 결과. `sourceId`는 공지·택배·제안·문의 번호 중 하나. 장소 묶음에는 장소 안내들의 `sourceIds`도 반환한다. 최근 시각순 |
-| `briefing` | 표시 전 `null`. 표시 시 `{date,at,items}`이며 항목은 `{noticeId,message,offerFollow}`이다 |
-| `today` | `{upcoming,ongoing,ended,parcels}`. 당일과 겹치는 자기 세대의 공지 일정만 분류하며 일정 행은 `{noticeId,title,start,end}`다. 종료가 없는 일정은 시작 시각에 발생한 단일 일정이다. 미수령 택배는 `parcels`에 둔다 |
-| `board` | 모든 전달 공지의 `{noticeId,title,category,delivery,publishedAt}` 요약. 대상 아님·그만 받는 주제도 조회 가능 |
+| Multipart 필드 | 타입 | 필수 조건 |
+| --- | --- | --- |
+| `source` | 문자열 | 항상 필수. `글`, `사진`, `PDF` |
+| `text` | 문자열 | `source=글`일 때 필수 |
+| `file` | 파일 | `source=사진`이면 JPEG·PNG, `source=PDF`이면 PDF 한 개 |
 
-당일 브리핑 시각이 되면 직전 브리핑 이후 해당 시각까지의 브리핑 대상과 우리 동 일정이 당일 또는 다음 날인 필요한 정보를 묶는다. 동일 공지는 한 번만 포함한다. 알림은 기능 명세 7.7의 문구 틀로 작성하고 반복 조회는 알림을 다시 생성하지 않는다. `shown`은 이전 P1 응답에 이미 포함된 적이 있는지를 뜻하며 공지 상세 열람과는 별개다.
-
-`GET /households/{household}/notices/{noticeId}`는 전달 버전의 공지 문서와 `judgment`, `actions`(사용 가능한 행동 문자열 배열)를 반환한다. `judgment.message`는 우리 집 기준 한 줄이다. 중간에 판단이 끝나도 5개 단계를 반환하며 검사하지 않은 항목은 `해당 없음`으로 적는다.
+**응답 `201 Created`** · 정리된 공지. 등록·목록·상세·수정 응답에서 아래 공지 필드를 공통으로 사용한다.
 
 ```json
 {
-  "noticeId":"N-009",
-  "household":"103-804",
-  "isTarget":true,
-  "mySchedule":null,
-  "mySchedules":[],
-  "category":"원하는 정보",
-  "interest":{"interestId":"I-001","relevance":1.0,"reason":"어린이 대상 프로그램 모집임"},
-  "steps":[
-    {"step":1,"name":"대상","result":"전체 세대 대상"},
-    {"step":2,"name":"준비할 일","result":"없음"},
-    {"step":3,"name":"그만 받는 주제","result":"아님"},
-    {"step":4,"name":"관심 매칭","result":"아이 프로그램 · 높음 · 어린이 대상 프로그램 모집임"},
-    {"step":5,"name":"점수와 전달","result":"0.8 · 즉시 알림 · 선착순 20명"}
+  "id": "N-009",
+  "source": "사진",
+  "original": "어린이 겨울 과학 교실. 12월 20일 14:00. 선착순 20명을 모집합니다.",
+  "originalUrl": "/notices/N-009/original",
+  "revision": 1,
+  "activeVersion": null,
+  "publishedAt": null,
+  "status": "검토 중",
+  "title": "어린이 겨울 과학 교실",
+  "type": "모집",
+  "topic": "어린이 프로그램",
+  "start": "2026-12-20T14:00:00+09:00",
+  "end": null,
+  "target": {"dong": "", "lines": []},
+  "timetable": [],
+  "actionNeeded": false,
+  "deadline": {"at": null, "firstCome": true, "note": "선착순 20명"},
+  "place": null,
+  "alternative": null
+}
+```
+
+`target.dong`의 빈 문자열은 전체 동, `lines:[]`는 전체 라인이다. `timetable` 항목은 `{dong, lines, start, end}`다. `originalUrl`은 글 공지에서 `null`이다. `type`과 `topic`의 허용값은 [기능 명세서의 공지 데이터와 주제 목록](FUNCTIONAL_SPECIFICATION.md)을 따른다.
+
+**오류** · `415` 첨부 형식 오류, `422` 필드 오류, `503` 공지 정리 실패.
+
+</details>
+
+<details>
+<summary><code>GET /admin/notices</code> · 공지 목록을 조회한다</summary>
+
+**관련 기능** · S03
+
+- **쿼리** · `status` 선택. `검토 중` 또는 `전달됨`.
+- **응답 `200 OK`** · `items`에 공지 객체 배열을 최신 등록순으로 반환한다. 결과가 없으면 `{"items":[]}`.
+- **오류** · `422` 잘못된 상태 필터.
+
+</details>
+
+<details>
+<summary><code>GET /admin/notices/{noticeId}</code> · 정리본과 세대별 전달 결과를 조회한다</summary>
+
+**관련 기능** · S03
+
+- **응답 `200 OK`** · 공지 객체에 `deliveries` 배열을 포함한다. 항목은 `{household, isTarget, category, score, delivery}`이며 최초 전달 전에는 빈 배열이다.
+- **오류** · `404` 공지 없음.
+
+</details>
+
+<details>
+<summary><code>GET /notices/{noticeId}/original</code> · M1 또는 P2에서 첨부 원본을 연다</summary>
+
+**관련 기능** · S01, S03, P2
+
+- **응답 `200 OK`** · 원본 파일 바이트. `Content-Type`은 `image/jpeg`, `image/png`, `application/pdf` 중 하나.
+- **오류** · `404` 공지 또는 첨부 없음.
+
+</details>
+
+<details>
+<summary><code>PATCH /admin/notices/{noticeId}</code> · 정리본을 수정한다</summary>
+
+**관련 기능** · S03, T05
+
+- **요청 본문** · 바꿀 필드 하나 이상. `title`, `type`, `topic`, `start`, `end`, `target`, `timetable`, `actionNeeded`, `deadline`, `place`, `alternative`를 수정할 수 있다. 배열과 객체는 제출한 값으로 교체한다.
+- **예시** · `{"end":"2026-12-09T21:00:00+09:00"}`
+- **응답 `200 OK`** · 변경된 공지 객체. 전달 이후 처음 수정하면 다음 `revision`의 검토본을 만든다.
+- **오류** · `404` 공지 없음, `422` 수정 필드·구간 오류.
+
+</details>
+
+<details>
+<summary><code>POST /admin/notices/{noticeId}/publish</code> · 검토본을 전달하고 재전달 시 변경 사항을 반영한다</summary>
+
+**관련 기능** · S03–S07, T01–T03, T05, T09, A11
+
+**요청 본문** · `revision` 필수, 양의 정수. 예시 `{"revision":1}`.
+
+**응답 `200 OK`** · `deliveries`에는 판단한 모든 세대가 들어간다. 아래는 `N-009` 전달 예시다. `breakdown`은 세대별 기본 전달 방식 건수다.
+
+```json
+{
+  "noticeId": "N-009",
+  "version": 1,
+  "publishedAt": "2026-12-09T12:30:00+09:00",
+  "deliveries": [
+    {"household": "103-804", "isTarget": true, "category": "원하는 정보", "score": 0.8, "delivery": "즉시"},
+    {"household": "103-1203", "isTarget": true, "category": "그 밖", "score": null, "delivery": "게시판"},
+    {"household": "105-502", "isTarget": true, "category": "그 밖", "score": 0.12, "delivery": "아침 브리핑"}
   ],
-  "score":0.8,
-  "delivery":"즉시",
-  "message":"어린이 겨울 과학 교실 · 선착순 20명 · 말씀하신 아이 프로그램이에요"
+  "breakdown": {"immediate": 1, "briefing": 1, "board": 1}
 }
 ```
 
-`category`는 필요한 정보, 원하는 정보, 그 밖 중 하나다. `delivery`는 즉시, 아침 브리핑, 게시판 중 하나다. 매칭 결과가 없으면 `interest:null`이다. `mySchedules`는 대상 세대 일정의 `{start,end}` 배열이다.
+**오류** · `404` 공지 없음, `409` 전달할 수 없는 버전, `422` 버전 값 오류.
 
-`POST .../notices/{noticeId}/actions`에 `{"action":"열람"}`을 보낸다. 응답은 `{noticeId,action,applied,interest,mutedTopics}`다. `interest`는 변경된 관심사 또는 `null`이다. 세대·공지·행동 단위로 한 번 반영하며, 중복이면 `applied:false`다.
+</details>
 
-| `action` | 조건과 결과 |
+<details>
+<summary><code>POST /admin/notices/batch-publish</code> · 여러 검토본을 전달하고 전달 방식별 건수를 집계한다</summary>
+
+**관련 기능** · S12
+
+- **요청 본문** · `notices` 필수, 비어 있지 않은 배열. 항목마다 `noticeId`, `revision` 필수. 예시 `{"notices":[{"noticeId":"N-001","revision":1},{"noticeId":"N-002","revision":1}]}`.
+- **응답 `200 OK`** · `items`는 위 단건 전달 응답의 배열이다. `breakdown`은 `{"immediate":3,"briefing":3,"board":0}`처럼 전체 합계를 반환한다.
+- **오류** · `404` 공지 없음, `409` 전달할 수 없는 버전, `422` 빈 목록·공지 번호 중복 등.
+
+</details>
+
+### 알림·공지 상세·관심사 · P1, P2, P4
+
+<details>
+<summary><code>GET /households/{household}/dashboard</code> · 입주민 화면을 5초마다 조회한다</summary>
+
+**관련 기능** · T02–T04, T09–T11, A09
+
+**응답 `200 OK`**
+
+| 필드 | 응답 형식 |
 | --- | --- |
-| 열람 | 공지 상세가 화면에 표시될 때 기록. 연결된 관심사 `+0.1` |
-| 신청 | 신청 가능한 모집·행사에서 데모 신청을 기록. 연결된 관심사 `+0.2` |
-| 관심 없음 | 원하는 정보에서 사용. 공지 주제를 그만 받는 주제에 넣고 해당 분야 관심사를 종료 |
-| 계속 받기 | 처음 보는 주제의 안내에서 사용. 공지 주제·분야로 관심도 `0.6`인 관심사 등록 |
+| `household`, `asOf`, `presence` | 세대 번호, 시연 시각, `{state, since}`. 상태는 `집에 있음` 또는 `외출 중` |
+| `notifications` | `{id, household, sourceId, kind, at, message, shown}` 배열. `kind`는 즉시·장소·제안·결과. 묶음 장소 알림에는 `sourceIds` 배열도 포함 |
+| `briefing` | 시각 도달 전 `null`. 표시할 때 `{date, at, items}`. 항목은 `{noticeId, message, offerFollow}` |
+| `today` | `{upcoming, ongoing, ended, parcels}`. 일정 항목은 `{noticeId, title, start, end}`. 택배는 D1 택배 등록 응답과 같은 객체 |
+| `board` | `{noticeId, title, category, delivery, publishedAt}` 배열 |
 
-`GET /households/{household}/interests`는 `{items,mutedTopics}`를 반환한다. `POST`는 `{"text":"아이 프로그램 알려줘"}`를 받아 고정된 분야와 관심사 문구를 추출한다. 새 관심사는 `201`과 관심사 객체, 같은 분야·주제의 재언급은 `200`과 최신 관심사를 반환한다. 대화 등록은 관심도 `0.8`로 시작하고 해당 분야의 수신 거부를 해제한다. 목 분류 결과에 관심사 요청이 없으면 `422`다.
+**오류** · `404` 세대 없음.
 
-관심사 객체는 `{id,field,topic,source,strength,state,lastReactedAt,history}`다. `source`는 대화 또는 계속 받기, `state`는 활성 또는 휴면이며 `history` 행은 `{at,event,delta,strength,noticeId}`다. 관심도는 0–1로 제한하고 0.4 미만이면 휴면이다. 열람·신청·계속 받기·대화 재언급으로 마지막 반응 시각을 갱신한다. 6개월간 반응이 없거나 관심 없음을 선택하면 종료해 조회 목록에서 제거한다. 필요한 정보에는 관심 피드백을 적용하지 않는다.
+</details>
 
-미열람 확정 시점은 데모 계약에서 정한다. 관심사로 판정되어 즉시 알림 또는 브리핑에 처음 노출된 공지를 24시간 동안 열람하거나 신청하지 않으면 해당 관심도에서 한 번만 `0.1`을 뺀다. 게시판에만 전달된 공지는 미열람 대상으로 세지 않는다.
+<details>
+<summary><code>GET /households/{household}/notices/{noticeId}</code> · 전달된 공지 원문과 판단 근거를 조회한다</summary>
 
-## 5. 시연 시계, 세대 상태, 장소·택배
+**관련 기능** · S04–S08, T04
 
-- `GET /demo/clock`은 `{now}`를, `PUT /demo/clock`은 `{now}`를 받아 설정 후 현재 시각을 반환한다. 설정 후 실제 경과 시간만큼 흐른다. 시계를 앞으로 설정하면 만료·예약·관심도 작업의 기한을 순서대로 평가하고, 과거로 설정해도 이미 처리한 작업을 되돌리거나 재실행하지 않는다.
-- `DELETE /demo/households/{household}/notifications`는 `200 {"removed":3}` 형태로 즉시·장소·제안·결과 알림의 제거 건수를 반환한다. 장소 중복 방지 기록, 제안 상태, 브리핑, 게시판에는 영향을 주지 않는다.
-- `POST /presence-events`는 `{"household":"103-804","signal":"외출 버튼"}` 또는 `"엘리베이터 호출"`을 받아 `200`으로 `{presence,proposalId}`를 반환한다. 생성한 제안이 없으면 `proposalId:null`이다. 시각은 서버 시연용 시계에서 가져온다.
-- 백엔드는 카드키를 받으면 `집에 있음`으로 갱신하면서 공동현관 안내를 평가한다. 출차는 `외출 중`으로 갱신한다. 입차는 상태를 유지한 채 주차장 안내와 귀가 준비 제안을 각각 평가한다. 카드키·입차·출차·D1 외출 입력의 원시 이력은 저장하지 않는다. 동일 상태 신호는 `presence.since`를 갱신하지 않는다. 장소 안내와 제안은 각각의 중복 방지 규칙을 적용한다.
-- 등록 지점은 `G-103-ENT`(103동 공동현관)와 `G-PARK`(주차장 입구)다. 주차 공사는 입차, 택배·승강기 점검은 해당 동 카드키로 평가한다. 같은 세대·지점·유효 구간에서 종료되지 않고 당일에 표시되지 않은 모든 안내를 한 알림으로 묶는다. 원문에 대안이 있을 때만 함께 붙인다.
-- `POST /demo/households/{household}/parcels`는 `{"count":1}`을 받아 `201`로 `{id,household,count,storedAt,pickedUp}`을 반환한다. 수량은 양의 정수다. 택배 등록과 즉시 알림 생성은 함께 반영한다. 등록부터 수령까지 해당 동 공동현관에 장소 안내를 연결한다.
-- `POST /households/{household}/parcels/{parcelId}/pickup`은 본문 없이 `200`으로 `pickedUp:true`인 택배 객체를 반환한다. 다시 호출해도 같은 객체를 반환한다. 수령하면 장소 안내를 종료하고 P1의 보관 택배에서 제외한다.
-
-## 6. 기기 프로필과 제안 조회
-
-`GET /households/{household}/devices`는 화면용 기기 목록을 반환한다. 백엔드는 연결 시 IoT 어댑터의 전원·전력을 읽고, 저장한 세대 프로필과 결합한다. 각 항목은 `{id,label,class,state,muteUntil,lastPower,onReturn,switch,power,protected,onboardingPending}`이다. `power`와 `lastPower`는 W 단위 숫자 또는 `null`이다. `switch`는 `on` 또는 `off`다. `muteUntil`은 묻지 않음 상태에만 설정된다.
-
-| `PATCH .../devices/{deviceId}` 요청 | 결과 |
-| --- | --- |
-| `{"action":"분류","class":"발열"}` | 분류는 발열, 상시 가동, 일반, 미분류 중 하나. 발열은 매번 확인, 상시 가동은 건드리지 않음으로 설정한다. 새 일반·미분류 등록의 초기 상태는 모름이다. 일반 이외로 변경하면 귀가 전 켜기를 해제한다 |
-| `{"action":"온보딩 건너뛰기"}` | 프로필의 온보딩 질문만 종료하고 미분류·모름으로 남긴다. 초기 질문이 있는 기기에 적용 |
-| `{"action":"귀가 전 켜기","enabled":true}` | 일반 기기에 한해 등록한다. 해제는 `enabled:false` |
-
-수정 응답은 `200`과 반영된 기기 객체다. P3의 미분류 기기 질문도 같은 분류 요청을 사용한다. 온보딩과 질문 응답은 프로필을 갱신한다. 전원 제어는 아래 제안의 승인을 통해 실행한다.
-
-`GET /households/{household}/proposals/{proposalId}`는 다음 구조를 반환한다.
+**응답 `200 OK`** · 공지 객체에 `judgment`와 `actions`를 포함한다. `actions`는 현재 사용할 수 있는 공지 행동 문자열 배열이다. 아래는 과학 교실 공지의 `judgment`다.
 
 ```json
 {
-  "id":"PR-001","household":"103-804","trigger":"출차","noticeId":null,
-  "message":"전기히터와 셋톱박스가 켜져 있습니다. 꺼 드릴까요?",
-  "reason":"외출, 매번 확인 기기 켜짐","state":"승인 대기",
-  "expiresAt":"2026-12-09T08:40:00+09:00",
-  "steps":[{"device":"plug-A","command":"off"},{"device":"plug-C","command":"off"}],
-  "excluded":[{"device":"plug-B","reason":"상시 가동 기기"}],
-  "ask":null,"actions":["승인","그대로 두기","집에 있어요"],"followUps":[],
-  "result":null,"resultAt":null,"stepResults":[]
+  "noticeId": "N-009",
+  "household": "103-804",
+  "isTarget": true,
+  "mySchedule": null,
+  "mySchedules": [],
+  "category": "원하는 정보",
+  "interest": {"interestId": "I-001", "relevance": 1.0, "reason": "어린이 대상 프로그램 모집임"},
+  "steps": [
+    {"step": 1, "name": "대상", "result": "전체 세대 대상"},
+    {"step": 2, "name": "준비할 일", "result": "없음"},
+    {"step": 3, "name": "그만 받는 주제", "result": "아님"},
+    {"step": 4, "name": "관심 매칭", "result": "아이 프로그램 · 높음 · 어린이 대상 프로그램 모집임"},
+    {"step": 5, "name": "점수와 전달", "result": "0.8 · 즉시 알림 · 선착순 20명"}
+  ],
+  "score": 0.8,
+  "delivery": "즉시",
+  "message": "어린이 겨울 과학 교실 · 선착순 20명 · 말씀하신 아이 프로그램이에요"
 }
 ```
 
-- `trigger`는 출차, 엘리베이터 호출, 외출 버튼, 정전 점검, 장기 부재, 귀가 준비다. 공지가 계기일 때만 `noticeId`를 채운다. 예약 실행 단계만 `steps[].at`을 갖는다.
-- `ask`는 미분류 질문의 `{device,message}` 또는 `null`이다. `actions`에는 현재 가능한 선택만 반환한다. `state`는 승인 대기, 승인됨, 예약됨, 처리 완료, 차단 실패, 다시 켜기 실패, 실행 안 함 중 하나다.
-- `result`는 서버 금지 규칙에 걸리면 `RULE_BLOCKED`, 실행 중 실패하면 처음 확인된 기기 연동 오류, 그 밖에는 `null`이다. `resultAt`은 종결 시각 또는 `null`이다. `stepResults`는 실제로 처리한 단계별 `{device,command,confirmed,error,at}` 목록이다.
+`mySchedule`은 해당 세대의 첫 동별 일정 또는 `null`이고, `mySchedules`는 해당 세대의 `{start,end}` 일정 전체다. `steps`는 항상 5개이며 확인하지 않은 단계는 `해당 없음`을 반환한다.
 
-## 7. 제안 판정, 승인, 예약 실행
+**오류** · `404` 세대 또는 전달된 공지 없음.
 
-| 계기 | 조건·후보 | 제안과 반복 제한 |
+</details>
+
+<details>
+<summary><code>POST /households/{household}/notices/{noticeId}/actions</code> · 공지 열람·신청·관심 피드백을 기록한다</summary>
+
+**관련 기능** · S09, S11
+
+- **요청 본문** · `action` 필수. `열람`, `신청`, `관심 없음`, `계속 받기` 중 하나. 예시 `{"action":"열람"}`.
+- **응답 `200 OK`** · `{noticeId, action, applied, interest, mutedTopics}`. `interest`는 갱신된 관심사 객체 또는 `null`. 같은 행동을 재전송하면 `applied:false`.
+- **오류** · `404` 세대 또는 공지 없음, `409` 현재 공지에 적용할 수 없는 행동, `422` 행동 값 오류.
+
+</details>
+
+<details>
+<summary><code>GET /households/{household}/interests</code> · 관심사, 조정 이력, 그만 받는 주제를 조회한다</summary>
+
+**관련 기능** · S09–S11
+
+- **응답 `200 OK`** · `{items, mutedTopics}`. 관심사 항목은 `{id, field, topic, source, strength, state, lastReactedAt, history}`. `state`는 활성·휴면. `history` 항목은 `{at, event, delta, strength, noticeId}`.
+- **오류** · `404` 세대 없음.
+
+</details>
+
+<details>
+<summary><code>POST /households/{household}/interests</code> · 대화 문장에서 관심사를 추출해 등록한다</summary>
+
+**관련 기능** · S10, S11
+
+- **요청 본문** · `text` 필수, 비어 있지 않은 문자열. 예시 `{"text":"아이 프로그램 알려줘"}`.
+- **응답 `201 Created`** · 위 조회 응답의 관심사 객체 한 건. 새 관심사는 `source:"대화"`, `strength:0.8`, `state:"활성"`으로 등록한다. 기존 관심사 재언급은 `200 OK`.
+- **오류** · `404` 세대 없음, `422` 입력 오류 또는 관심사 추출 결과 없음.
+
+</details>
+
+### 시연 조작·택배 · D1, P1
+
+<details>
+<summary><code>GET /demo/clock</code> · 시연용 시각을 조회한다</summary>
+
+**관련 기능** · 기능 명세 7.9, T03, T10, A11, A19
+
+- **응답 `200 OK`** · `{"now":"2026-12-09T07:30:00+09:00"}`.
+
+</details>
+
+<details>
+<summary><code>PUT /demo/clock</code> · 시연용 시각을 설정한다</summary>
+
+**관련 기능** · 기능 명세 7.9, T03, T10, A11, A19
+
+- **요청 본문** · `now` 필수, 시각 문자열. 예시 `{"now":"2026-12-09T08:10:00+09:00"}`.
+- **응답 `200 OK`** · 설정한 `{now}`. 설정 후에는 실제 시간과 같은 속도로 흐른다.
+- **오류** · `422` 시각 형식 오류.
+
+</details>
+
+<details>
+<summary><code>POST /presence-events</code> · D1의 외출 신호를 처리한다</summary>
+
+**관련 기능** · T12, A04
+
+- **요청 본문** · `household`과 `signal` 필수. 신호는 `엘리베이터 호출` 또는 `외출 버튼`. 예시 `{"household":"103-804","signal":"외출 버튼"}`.
+- **응답 `200 OK`** · `{"presence":{"state":"외출 중","since":"2026-12-09T08:10:00+09:00"},"proposalId":"PR-001"}`. 새 제안이 없으면 `proposalId:null`.
+- **오류** · `404` 세대 없음, `422` 신호 값 오류.
+
+</details>
+
+<details>
+<summary><code>DELETE /demo/households/{household}/notifications</code> · 시연 화면 상단의 알림을 비운다</summary>
+
+**관련 기능** · 기능 명세 D1
+
+- **응답 `200 OK`** · `{"removed":3}`. 제거한 즉시·장소·제안·결과 알림 건수.
+- **오류** · `404` 세대 없음.
+
+</details>
+
+<details>
+<summary><code>POST /demo/households/{household}/parcels</code> · 보관 택배를 등록한다</summary>
+
+**관련 기능** · T09–T11
+
+- **요청 본문** · `count` 필수, 양의 정수. 예시 `{"count":1}`.
+- **응답 `201 Created`** · `{"id":"PC-001","household":"103-804","count":1,"storedAt":"2026-12-09T14:20:00+09:00","pickedUp":false}`.
+- **오류** · `404` 세대 없음, `422` 수량 오류.
+
+</details>
+
+<details>
+<summary><code>POST /households/{household}/parcels/{parcelId}/pickup</code> · 보관 택배를 수령 처리한다</summary>
+
+**관련 기능** · T11
+
+- **응답 `200 OK`** · 위 택배 객체에서 `pickedUp:true`. 재호출도 동일한 택배 객체를 반환한다.
+- **오류** · `404` 세대 또는 해당 세대의 택배 없음.
+
+</details>
+
+### 기기·제안 · P3, P5
+
+<details>
+<summary><code>GET /households/{household}/devices</code> · 기기 프로필과 전원·전력 관측값을 조회한다</summary>
+
+**관련 기능** · A01–A02, A13, A18
+
+**응답 `200 OK`** · `items` 배열에 기기 객체를 담는다. `lastPower`와 `power`는 W 단위 숫자 또는 `null`. `muteUntil`은 묻지 않음 기한 또는 `null`.
+
+```json
+{
+  "items": [
+    {
+      "id": "plug-C", "label": "셋톱박스", "class": "일반", "state": "매번 확인",
+      "muteUntil": null, "lastPower": 15.0, "onReturn": true,
+      "switch": "off", "power": 0.0, "protected": false, "onboardingPending": false
+    }
+  ]
+}
+```
+
+**오류** · `404` 세대 없음, `503` 기기 상태 조회 실패.
+
+</details>
+
+<details>
+<summary><code>PATCH /households/{household}/devices/{deviceId}</code> · 기기 분류나 귀가 전 켜기 설정을 변경한다</summary>
+
+**관련 기능** · A02, A13–A14, A21
+
+| 요청 본문 | 필수 값 |
+| --- | --- |
+| `{"action":"분류","class":"발열"}` | `action`, `class`. 분류는 발열·상시 가동·일반·미분류 |
+| `{"action":"온보딩 건너뛰기"}` | `action` |
+| `{"action":"귀가 전 켜기","enabled":true}` | `action`, `enabled` 불리언 |
+
+**응답 `200 OK`** · 갱신된 기기 객체. **오류** · `404` 세대 또는 기기 없음, `422` 분류·설정 조합 오류.
+
+</details>
+
+<details>
+<summary><code>GET /households/{household}/proposals/{proposalId}</code> · 제안 내용, 제외한 기기, 현재 선택지와 처리 결과를 조회한다</summary>
+
+**관련 기능** · A03–A06, A09, A11, A14, A19–A21
+
+**응답 `200 OK`**
+
+```json
+{
+  "id": "PR-001", "household": "103-804", "trigger": "출차", "noticeId": null,
+  "message": "전기히터와 셋톱박스가 켜져 있습니다. 꺼 드릴까요?",
+  "reason": "외출, 매번 확인 기기 켜짐", "state": "승인 대기",
+  "expiresAt": "2026-12-09T08:40:00+09:00",
+  "steps": [{"device": "plug-A", "command": "off"}, {"device": "plug-C", "command": "off"}],
+  "excluded": [{"device": "plug-B", "reason": "상시 가동 기기"}],
+  "ask": null, "actions": ["승인", "그대로 두기", "집에 있어요"], "followUps": [],
+  "result": null, "resultAt": null, "stepResults": []
+}
+```
+
+- `state` · 승인 대기, 승인됨, 예약됨, 처리 완료, 차단 실패, 다시 켜기 실패, 실행 안 함.
+- `steps[].at` · 예약 단계에서만 실행 시각을 포함한다. `ask`는 미분류 질문 `{device, message}` 또는 `null`.
+- `result` · 실패 코드 또는 `null`. `stepResults` 항목은 `{device, command, confirmed, error, at}`.
+- **오류** · `404` 세대 또는 해당 세대의 제안 없음.
+
+</details>
+
+<details>
+<summary><code>POST /households/{household}/proposals/{proposalId}/decision</code> · 제안에 응답하고 기기 처리 상태를 조회한다</summary>
+
+**관련 기능** · A05–A09, A11, A15, A17, A19–A21
+
+**요청 본문** · `action` 필수. 예시 `{"action":"승인"}`. 응답 본문은 위와 같은 최신 제안 객체다.
+
+| `action` | 성공 상태 코드 | 응답의 제안 상태 |
 | --- | --- | --- |
-| 집에 있음 → 외출 중 | 켜진 기기 중 상시 가동·건드리지 않음·유효한 묻지 않음 제외. 매번 확인 기기를 선택. 모름 중 500W 이상인 기기는 전력이 가장 높은 1대 선택. 분류 질문은 미분류일 때 표시 | 선택한 기기를 한 끄기 제안에 담음. 전환당 1회. 후보가 없거나 기기 목록을 읽지 못하면 생성하지 않음 |
-| 대상 동 정전 점검 시작 30분 전 | 외출 중이고 켜진 일반 기기가 있으며 건드리지 않음이 아님. 묻지 않음도 후보 | 세대·공지·점검 회차당 1회. 시작 10분 전 끄기, 종료 10분 후 다시 켜기 예약 |
-| 외출 상태가 24시간 이상 | 외출 중에 외부 기기 활동 신호가 없고 켜진 일반 기기가 있으며 건드리지 않음이 아님. 묻지 않음도 후보 | 외출 1회당 끄기 제안 1회 |
-| 외출 중 입차 | 꺼진 일반 기기 중 귀가 전 켜기 등록, 건드리지 않음 제외 | 외출 1회당 켜기 제안 1회. 승인 전 카드키로 귀가하면 실행 안 함 |
+| 승인 · 즉시 실행 | `202 Accepted` | 승인됨. 확인 결과는 제안 상세 또는 P1 결과 알림으로 조회 |
+| 승인 · 정전 예약 | `200 OK` | 예약됨 |
+| 그대로 두기 | `200 OK` | 실행 안 함 |
+| 집에 있어요 | `200 OK` | 실행 안 함. 해당 세대를 집에 있음으로 변경 |
+| 예약 취소 | `200 OK` | 실행 안 함. 첫 끄기 단계 시작 전만 가능 |
 
-외출 중에는 시연용 시계 기준 1분 주기로 기기 상태를 본다. 서버 명령과 연관 없는 전원 변경 또는 외출 기준 사용 전력 대비 설정 이상 변화가 있으면 재실로 바꾸고 장기 부재 평가를 종료한다. 명령이 만든 변화를 활동으로 세지 않도록 확인 후 해당 기기의 관측 기준을 갱신한다. 전력 변화 임계값은 실측 전까지 목 데이터에서만 정한다. 묻지 않음 기한이 지나면 모름으로 복귀한다.
+**오류** · `404` 세대 또는 제안 없음, `409` 만료·상태 충돌, `422` 행동 값 오류.
 
-`POST .../proposals/{proposalId}/decision`의 요청은 `{"action":"승인"}`이다. 아래 모든 응답은 최신 제안 객체다.
+</details>
 
-| 선택 | 계약 |
-| --- | --- |
-| 승인 | 승인 대기에서만 가능. 즉시 제안은 승인됨으로 전환하고 `202` 반환. 정전 제안은 예약됨으로 전환하고 `200` 반환 |
-| 그대로 두기 | 승인 대기 → 실행 안 함. 외출 끄기 제안의 대상은 한 달 동안 묻지 않음. `200` |
-| 집에 있어요 | 외출 제안, 정전 점검, 장기 부재의 승인 대기에서 재실로 갱신하고 실행 안 함으로 닫음. `200` |
-| 예약 취소 | 정전 예약의 첫 끄기 단계 시작 전만 가능. 실행 안 함으로 종료. `200` |
+<details>
+<summary><code>POST /households/{household}/proposals/{proposalId}/follow-ups</code> · 기기를 끈 뒤 화면에 나온 설정 질문에 답한다</summary>
 
-- 즉시 제안은 생성 후 30분이 지나면 실행 안 함으로 종결한다. 외출 끄기 제안의 무응답도 한 달 동안 묻지 않음으로 기록한다. 정전 제안의 기한은 예정 끄기 시각이다. 이미 적용한 선택을 다시 보내면 현재 상태만 반환하고 다른 선택을 보내면 `409`다. 승인 상태 전환과 작업 등록은 중복 실행을 방지할 수 있도록 함께 기록한다.
-- 서버는 실행 직전에 승인, 허용된 계기·명령, 기기 분류·상태를 확인한다. 상시 가동·건드리지 않음 대상, 발열 기기의 켜기, 승인되지 않았거나 허용 표에 없는 명령이 하나라도 있으면 해당 실행을 차단한다. 보호 기기 끄기 거부는 별도의 IoT 안전장치가 적용된다.
-- 승인 후 목표 전원이 확인된 경우에만 그 기기 단계가 성공이다. 확인은 2초 간격 최대 20초인 기기 어댑터에 맡긴다. 전체 성공은 처리 완료, 끄기 실패나 즉시 켜기 실패는 차단 실패, 예약 복구 실패는 다시 켜기 실패다. 다중 기기 중 일부만 확인되면 확인된 기기와 실패한 기기를 결과에 구분하고 전체 성공 문구는 보내지 않는다. 결과 시각과 P1 알림은 시연용 시계를 사용한다.
-- 정전 예약은 끄기 전에 재실로 바뀌어도 유지된다. 데모는 끄기 1분 전에 안내를 보내고 첫 끄기 시작 전까지 취소를 받는다. 점검 전 끄기에 실패하면 자동 켜기 예약을 취소하고 실패를 알린다. 예약 복구는 해당 예약에서 꺼짐이 확인된 기기에만 실행한다.
-- 점검 시간 변경 시 기존 회차의 예약 시각을 재계산하고 변경 알림을 한 번 보낸다. 같은 회차에서 승인 요청을 다시 생성하지 않는다. 끄기 전에는 두 시각을 변경하고, 끄기 후에는 완료한 단계를 다시 실행하지 않고 복구 시각만 갱신한다. 변경으로 끄기 시각이 이미 지났으면 그 단계를 소급 실행하지 않는다. 새 공지에서 대상에서 제외된 경우 아직 실행 전인 예약을 종료한다.
+**관련 기능** · A15, A21
 
-끄기에 성공한 뒤 P3는 `followUps`의 `{device,kind,message,answered}`를 표시한다. `kind`는 `매번 확인`(미분류 질문에서 시작한 끄기) 또는 `귀가 전 켜기`(외출 제안으로 끈 일반 기기)다. `POST .../proposals/{proposalId}/follow-ups`의 `{"device":"plug-C","kind":"매번 확인","accepted":true}`는 `200`으로 최신 제안을 반환한다. 수락한 설정만 변경하고 같은 답은 한 번 적용한다. 분류가 상시 가동으로 바뀌었거나 일반 기기가 아닌데 귀가 전 켜기를 수락하면 `409`다.
+- **요청 본문** · `device`, `kind`, `accepted` 필수. `kind`는 `매번 확인` 또는 `귀가 전 켜기`, `accepted`는 불리언. 예시 `{"device":"plug-C","kind":"매번 확인","accepted":true}`.
+- **응답 `200 OK`** · 최신 제안 객체. `followUps` 항목은 `{device, kind, message, answered}`.
+- **오류** · `404` 세대 또는 제안 없음, `409` 답할 수 없는 질문, `422` 필드 오류.
 
-## 8. 대화와 관리사무소 문의
+</details>
 
-`POST /households/{household}/chat`은 `{question,noticeId?}`를 받는다. 질문은 공백 제거 후 비어 있지 않은 문자열이고, `noticeId`는 전달된 공지 번호 또는 `null`이다. `201`로 기록된 대화 한 건을 반환한다.
+### 대화·관리사무소 문의 · P1, P2, M1
+
+<details>
+<summary><code>POST /households/{household}/chat</code> · 공지에 대해 질문하거나 관리사무소 문답을 조회한다</summary>
+
+**관련 기능** · C01–C04
+
+**요청 본문** · `question` 필수, 비어 있지 않은 문자열. `noticeId`는 공지 질문일 때 입력한다. 예시 `{"question":"그 시간에 집에 없어요","noticeId":"N-001"}`.
+
+**응답 `201 Created`**
 
 ```json
 {
-  "id":"CH-001","household":"103-804","noticeId":"N-001",
-  "question":"그 시간에 집에 없어요",
-  "answer":"추가 소독이 12월 11일(금) 13:00–14:30에 있습니다.",
-  "grounds":[{"kind":"공지","id":"N-001","excerpt":"103동 추가 소독: 12월 11일 13:00–14:30","answeredOn":null}],
-  "inquiryId":null,"at":"2026-12-09T07:32:00+09:00"
+  "id": "CH-001", "household": "103-804", "noticeId": "N-001",
+  "question": "그 시간에 집에 없어요",
+  "answer": "추가 소독이 12월 11일(금) 13:00–14:30에 있습니다.",
+  "grounds": [{"kind": "공지", "id": "N-001", "excerpt": "103동 추가 소독: 12월 11일 13:00–14:30", "answeredOn": null}],
+  "inquiryId": null, "at": "2026-12-09T07:32:00+09:00"
 }
 ```
 
-- 공지 대화는 해당 전달본의 원문·정리 필드·세대에 해당하는 일정 안에서 답한다. 다른 동의 일정이나 관리사무소 답변을 공지의 근거로 사용하지 않는다. 일반 대화는 기존 관리사무소 답변만 조회하며 근거에 `kind:"관리사무소 답변"` 및 답변 날짜 `answeredOn`을 채운다.
-- 답변과 근거 ID를 검증한다. 적절한 근거가 없으면 `answer:"관리사무소에 문의를 전달했습니다"`, `grounds:[]`, `inquiryId`로 응답한다. 같은 내용의 미답변 문의를 재사용하며 세대 목록은 중복을 제거한다. `count`는 서로 다른 문의 세대의 수다. M1에 전달되는 데이터는 문의 내용과 세대 번호 및 문의 처리 필드이며 세대의 대화 원문 이력은 세대 저장소에만 둔다.
-- `GET /households/{household}/chat`은 최신순 이력이다. `noticeId?`를 주면 해당 공지 이력만 반환한다. `GET /admin/inquiries?state=답변%20대기`의 필터는 선택 사항이다. 문의 객체는 `{id,question,households,count,state,answer,answeredAt}`이며 상태는 답변 대기 또는 답변 완료다.
-- `PUT /admin/inquiries/{inquiryId}/answer`는 `{"answer":"관리실에서 확인 후 교체하겠습니다."}` 형태를 받아 `200`으로 답변 완료된 문의를 반환한다. 세대별 즉시 알림을 한 번 생성하고 등록 답변을 이후 일반 대화의 근거에 추가한다. 동일 답변 재요청은 기존 결과를 반환한다.
+기존 문답은 근거에 `kind:"관리사무소 답변"`과 `answeredOn` 날짜를 반환한다. 근거가 없으면 `answer:"관리사무소에 문의를 전달했습니다"`, `grounds:[]`, 연결된 `inquiryId`를 반환한다.
 
-## 9. 검증 기준
+**오류** · `404` 세대 또는 전달된 공지 없음, `422` 질문 값 오류.
 
-[목 데이터의 시나리오](MOCK_DATA.md)는 각 엔드포인트의 성공 응답, 상태 전환, 예상 알림과 부정 사례를 지정한다. 특히 전날 공지 전달 후 브리핑 2건, 외출·귀가 승인 전 기기 상태 유지, 동일 입차의 장소 안내와 귀가 제안 병행, 과학 교실 5단계 근거와 점수 0.8, 보호 기기 유지, 공지 대화와 일반 문의의 근거 범위, 정전 공지 수정 후 예약 시각 갱신을 검증한다.
+</details>
+
+<details>
+<summary><code>GET /households/{household}/chat</code> · 해당 세대의 대화 이력을 조회한다</summary>
+
+**관련 기능** · C01–C04
+
+- **쿼리** · `noticeId` 선택. 입력하면 해당 공지 문맥으로 한정한다.
+- **응답 `200 OK`** · `items` 배열에 대화 객체를 최신순으로 반환한다.
+- **오류** · `404` 세대 또는 지정한 전달 공지 없음.
+
+</details>
+
+<details>
+<summary><code>GET /admin/inquiries</code> · 같은 내용으로 묶인 입주민 문의를 조회한다</summary>
+
+**관련 기능** · C04
+
+- **쿼리** · `state` 선택. `답변 대기` 또는 `답변 완료`.
+- **응답 `200 OK`** · `items` 배열. 문의 항목 예시 `{"id":"Q-001","question":"B2 주차장 조명이 꺼져 있습니다","households":["103-804","105-502"],"count":2,"state":"답변 대기","answer":null,"answeredAt":null}`.
+- **오류** · `422` 잘못된 상태 필터.
+
+</details>
+
+<details>
+<summary><code>PUT /admin/inquiries/{inquiryId}/answer</code> · 문의 답변을 등록하고 문의 세대에 알린다</summary>
+
+**관련 기능** · C03–C04
+
+- **요청 본문** · `answer` 필수, 비어 있지 않은 문자열. 예시 `{"answer":"관리실에서 확인 후 교체하겠습니다."}`.
+- **응답 `200 OK`** · 위 문의 객체의 `state`를 `답변 완료`로 바꾸고 `answer`와 `answeredAt`을 반환한다.
+- **오류** · `404` 문의 없음, `409` 해당 문의에 다른 답변이 이미 등록됨, `422` 답변 값 오류.
+
+</details>
+
+### IoT 연동과 시연 데이터
+
+카드키·입차·출차의 수신 형식과 기기 어댑터는 [IoT·기기 연동 명세](API_SPECIFICATION_IOT.md)를 따른다. 수신 후 세대 상태, 장소 알림, 제안에 반영되는 값은 위의 P1·P3 응답에서 확인한다. **T06–T10, T12, A07–A08, A17–A18**
+
+요청 예시의 세대·공지·기기 ID와 기대 결과는 [목 데이터](MOCK_DATA.md)에 정리되어 있다.
