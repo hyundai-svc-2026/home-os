@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+# 실기기 대응표·설정·토큰은 커밋하지 않는다
+backend/device_map.json
+raspberry/config.json
+*.token
+.env

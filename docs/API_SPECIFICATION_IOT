@@ -2,7 +2,7 @@
  
 | 항목 | 내용 |
 | --- | --- |
-| 문서 상태 | 확정 (2026-12-08) |
+| 문서 상태 | 확정 (2026-12-08), 개정 (2026-12-09, 7장 참조) |
 | 작성 | 김채원 (기기 연동부) |
 | 근거 문서 | `FUNCTIONAL_SPECIFICATION.md` |
 | 위치 | `API_SPECIFICATION.md`의 IoT 절. 서버 핵심 API는 상연 작성 |
@@ -36,7 +36,12 @@
 | --- | --- | --- |
 | `DEVICE_MODE` | `mock` \| `real` | 기본값 `mock`. `real`이면 실기기 |
 | `SMARTTHINGS_TOKEN` | 개인용 토큰 | `real`에서만 필요. 코드와 저장소에 포함하지 않는다. 24시간 뒤 만료되므로 촬영 당일 재발급 |
-| `DEVICE_MOCK_FAIL` | 기기 번호 | `mock`에서 해당 기기의 `set_switch`를 `NOT_CONFIRMED`로 실패 처리 |
+| `DEVICE_MOCK_FAIL` | 기기 번호 | `mock`에서 해당 기기의 `set_switch`를 `NOT_CONFIRMED`로 실패 처리. 쉼표로 여러 대 지정 가능 |
+| `SMARTTHINGS_DEVICE_MAP` | `plug-A=<스마트싱스 기기 번호>,plug-B=...` | `real`의 대응표. 없으면 `SMARTTHINGS_DEVICE_MAP_FILE`을 읽는다 |
+| `SMARTTHINGS_DEVICE_MAP_FILE` | 파일 경로 | 대응표 JSON. 기본값 `backend/device_map.json`(git 제외, 예시는 `device_map.example.json`) |
+| `SMARTTHINGS_COMMAND_ALLOW` | 스마트싱스 기기 번호(쉼표) | 선택. 지정하면 그 기기에만 명령을 보내고, 그 밖의 기기에 대한 명령은 `PROTECTED`. 실기기 시험의 안전장치 |
+| `SMARTTHINGS_API_URL` | URL | 기본값 `https://api.smartthings.com/v1`. 시험용 가짜 서버를 지정할 때 사용 |
+| `SMARTTHINGS_TIMEOUT` | 초 | 스마트싱스 요청 1건의 제한 시간. 기본값 5 |
  
 ### 2.3 기기 번호
  
@@ -44,9 +49,11 @@
 | --- | --- | --- | --- |
 | `plug-A` | 전기히터 | 스마트 플러그 1 | 아니오 |
 | `plug-B` | 공유기 | 스마트 플러그 2 | 예 |
+| `plug-C` | 셋톱박스 | 스마트 플러그 3 | 아니오 |
  
-- 서버는 기기 번호만 사용한다. 스마트싱스 기기 번호와의 대응표는 `devices.py`가 가진다
-- 대응표에 없는 기기가 스마트싱스에 있으면 `new-` + 스마트싱스 기기 번호 앞 8자리로 반환한다 (A16 설계용)
+- 서버는 기기 번호만 사용한다. 스마트싱스 기기 번호와의 대응은 `devices.py`가 설정(2.2의 `SMARTTHINGS_DEVICE_MAP` 또는 git에서 제외한 파일)에서 읽는다. 스마트싱스 기기 번호와 토큰은 저장소에 넣지 않는다
+- 대응표에 없는 기기 번호(예: `plug-C`를 연결하지 않은 경우)는 `get_status`, `set_switch`에서 `UNKNOWN_DEVICE`이고 `list_devices`에 나오지 않는다
+- 대응표에 없는 기기가 스마트싱스에 있으면 `new-` + 스마트싱스 기기 번호 앞 8자리로 반환한다 (A16 설계용). `switch` 기능이 없는 기기는 반환하지 않는다. `new-` 기기는 목록 조회만 하며 `get_status`, `set_switch`는 `UNKNOWN_DEVICE`이다
 - `label`은 표시용 이름이다. 기기 분류와 상태는 서버의 세대 데이터가 가진다
  
 ### 2.4 오류 코드
@@ -85,7 +92,8 @@
   "ok": true,
   "devices": [
     { "id": "plug-A", "label": "전기히터", "switch": "on", "power": 850.0, "protected": false },
-    { "id": "plug-B", "label": "공유기", "switch": "on", "power": 12.0, "protected": true }
+    { "id": "plug-B", "label": "공유기", "switch": "on", "power": 12.0, "protected": true },
+    { "id": "plug-C", "label": "셋톱박스", "switch": "on", "power": 15.0, "protected": false }
   ],
   "error": null
 }
@@ -120,7 +128,7 @@
 - `power`: 사용 전력(W). 측정을 지원하지 않는 기기는 null
 - `readAt`: 실제 시각이며 기록용이다. 판단에는 서버의 시연용 시계를 사용한다 (기능 명세서 7.9)
  
-실패 시 `{ "ok": false, "id": "plug-A", "error": "NO_RESPONSE" }` 형식이다. 가능한 오류: `UNKNOWN_DEVICE`, `TOKEN_EXPIRED`, `NO_RESPONSE`.
+실패 시 `{ "ok": false, "id": "plug-A", "switch": null, "power": null, "readAt": null, "error": "NO_RESPONSE" }` 형식이다. 가능한 오류: `UNKNOWN_DEVICE`, `TOKEN_EXPIRED`, `NO_RESPONSE`.
  
 ### 3.3 `set_switch(device_id, command)` — 켜기·끄기와 확인 (A07, A08, A17)
  
@@ -136,11 +144,11 @@
 처리
  
 1. `command`가 `on`, `off`가 아니면 `BAD_COMMAND`
-2. 보호 기기에 `off`가 요청되면 명령을 전송하지 않고 `PROTECTED` (A17). 보호 기기에 `on`은 허용한다
+2. 보호 기기에 `off`가 요청되면 명령을 전송하지 않고 `PROTECTED` (A17). 보호 기기에 `on`은 허용한다. `real`에서는 스마트싱스에 어떤 요청도 보내지 않으므로 `switch`는 null이다 (`mock`은 현재 상태). 대응표 실수로 다른 기기 번호가 보호 기기와 같은 스마트싱스 기기를 가리켜도 `off`는 `PROTECTED`이며, 보호 기기를 대응표에 넣지 않았어도 `off`는 `PROTECTED`이다
 3. 현재 상태가 요청 상태와 같으면 명령을 전송하지 않고 성공을 반환한다
-4. 명령을 전송한다 (`POST /v1/devices/{id}/commands`, component `main`, capability `switch`) (A07)
+4. 명령을 전송한다 (`POST /v1/devices/{id}/commands`, component `main`, capability `switch`) (A07). 명령 응답이 시간 초과·연결 끊김이면 명령이 도착했을 수 있으므로 5번의 확인을 계속하고, 요청 상태가 되지 않으면 `ok: false`, `NO_RESPONSE`
 5. 2초 간격으로 상태를 다시 조회한다. 요청 상태가 되면 `confirmed: true` (A08)
-6. 20초 안에 바뀌지 않으면 `NOT_CONFIRMED`
+6. 20초 안에 바뀌지 않으면 `NOT_CONFIRMED`. 20초는 호출 시점부터 센다(명령 전 상태 조회와 명령 전송 시간 포함)
  
 반환
  
@@ -186,13 +194,14 @@ mock_reset() -> dict                                                        # �
  
 | 항목 | 동작 |
 | --- | --- |
-| 시작 상태 | `plug-A` on 850W, `plug-B` on 12W |
+| 시작 상태 | `plug-A` on 850W, `plug-B` on 12W, `plug-C` on 15W |
 | 끄기 | 즉시 off, 0W. `tookSeconds` 1초 이내 |
 | 켜기 | 즉시 on, 시작 상태의 전력값 |
 | 보호 기기 | 실기기와 동일하게 `PROTECTED` |
-| 실패 재현 | `DEVICE_MOCK_FAIL=plug-A`이면 `plug-A`의 `set_switch`가 `NOT_CONFIRMED` |
+| 실패 재현 | `DEVICE_MOCK_FAIL=plug-A`이면 `plug-A`의 `set_switch`가 `NOT_CONFIRMED`. 20초를 기다리지 않고 즉시 반환하며 상태는 바뀌지 않는다 |
+| `mock_set` | `switch`만 `off`로 바꾸고 `power`를 주지 않으면 0W가 된다. 잘못된 `switch`, 음수·숫자가 아닌 `power`는 `BAD_COMMAND` |
  
-반환과 형식은 실기기 모드와 같다. 서버는 가짜 모드로 개발하고, 통합할 때 환경 변수만 바꾼다.
+반환과 형식은 실기기 모드와 같다. `mock_set` 성공은 `{ "ok": true, "id": "plug-A", "switch": "on", "power": 1200.0, "error": null }`, `mock_reset` 성공은 `{ "ok": true, "error": null }`, `real`에서는 둘 다 `{ "ok": false, "error": "MOCK_ONLY" }`이다. 서버는 가짜 모드로 개발하고, 통합할 때 환경 변수만 바꾼다.
  
 ```python
 mock_set("plug-A", "on", 1200.0)   # 미분류 기기가 높은 전력으로 켜진 상황 (기능 명세서 7.11의 4번)
@@ -221,7 +230,7 @@ mock_set("plug-A", "off")          # 대상 기기가 꺼져 있어 제안이 �
  
 | 단계 | 채원이 전달하는 것 | 확인 방법 |
 | --- | --- | --- |
-| 1 | 가짜 모드가 동작하는 `devices.py` | `python -c "from devices import *; print(list_devices())"`가 두 기기를 반환 |
+| 1 | 가짜 모드가 동작하는 `devices.py` | `python -c "from devices import *; print(list_devices())"`가 세 기기를 반환 |
 | 2 | 실기기 동작 (함수 형식 동일) | `DEVICE_MODE=real`에서 `set_switch("plug-A", "off")`가 `confirmed: true`, 플러그가 실제로 꺼짐 |
 | 3 | 보호 기기 차단 | `set_switch("plug-B", "off")`가 `PROTECTED`, 플러그가 켜진 채 유지 |
 | 4 | 라즈베리 파이 코드 | 버튼을 누르면 서버가 4절 규격의 요청을 수신 |
@@ -231,4 +240,9 @@ mock_set("plug-A", "off")          # 대상 기기가 꺼져 있어 제안이 �
  
 - 함수 이름, 인자, 반환 항목을 바꿀 때는 기능 명세서의 해당 기능을 먼저 확인하고, 상연과 합의한 뒤 이 문서를 고친다
 - 반환 항목의 추가는 사전 합의 없이 가능하다. 삭제와 이름 변경은 합의가 필요하다
- 
+
+## 7. 변경 이력
+
+| 날짜 | 내용 |
+| --- | --- |
+| 2026-12-09 | 기능 명세서 개정본(플러그 3대)에 맞춰 `plug-C`(셋톱박스, 일반, 보호 아님, 가짜 모드 시작 15W) 추가: 2.3, 3.1 예시, 3.4 시작 상태, 5절 인수 기준 1(세 기기). 대응표 설정 환경 변수와 `SMARTTHINGS_COMMAND_ALLOW` 추가(2.2). `new-` 기기와 대응표에 없는 기기 처리 명시(2.3). `get_status` 실패 반환에 `switch`·`power`·`readAt`(null) 추가(3.2). `real`의 `PROTECTED`는 `switch` null, 보호 판단을 실제 기기 기준으로도 적용, 명령 응답 시간 초과 시 상태 확인 계속, 20초를 호출 시점부터 계산(3.3). 가짜 모드 실패 재현은 즉시 반환, `mock_set`·`mock_reset` 반환 형식 명시(3.4). 함수 이름·인자·반환 항목의 삭제·이름 변경은 없음 |
