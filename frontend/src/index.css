@@ -1,0 +1,81 @@
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
+
+:root {
+  --navy: #13263b;
+  --green: #0f6b55;
+  --green-soft: #dcefe8;
+  --orange: #b4561e;
+  --orange-soft: #f6e4d7;
+  --paper: #f3f2ee;
+  --surface: #ffffff;
+  --line: #dcd9d0;
+  --ink: #13263b;
+  --ink-muted: #5b6573;
+
+  --radius-card: 10px;
+  --radius-button: 8px;
+  --radius-tag: 4px;
+  --radius-chip: 999px;
+  --border: 1.5px;
+  --touch: 44px;
+  --tabbar: 56px;
+  --phone: 390px;
+  --gutter: 20px;
+
+  --step--2: 0.75rem;
+  --step--1: 0.8125rem;
+  --step-0: 0.875rem;
+  --step-1: 0.9375rem;
+  --step-2: 1rem;
+  --step-3: 1.25rem;
+
+  font-family: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
