@@ -20,3 +20,26 @@ const inputFormat = new Intl.DateTimeFormat('sv-SE', {
 export const toLocalInput = (iso: string | null) => (iso ? inputFormat.format(new Date(iso)).replace(' ', 'T') : '')
 
 export const fromLocalInput = (value: string) => (value ? `${value}:00+09:00` : null)
+
+const longDateFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: KST, month: 'long', day: 'numeric', weekday: 'long' })
+const monthDayFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: KST, month: 'long', day: 'numeric' })
+const dayKeyFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: KST, year: 'numeric', month: '2-digit', day: '2-digit' })
+
+export const formatLongDate = (iso: string) => longDateFormat.format(new Date(iso))
+
+export const formatMonthDay = (iso: string) => monthDayFormat.format(new Date(iso))
+
+const dayKey = (iso: string) => dayKeyFormat.format(new Date(iso))
+
+export function relativeDay(iso: string, nowIso: string): string {
+  const days = Math.round((Date.parse(dayKey(iso)) - Date.parse(dayKey(nowIso))) / 86_400_000)
+  if (days === 0) return '오늘'
+  if (days === 1) return '내일'
+  if (days === -1) return '어제'
+  return formatMonthDay(iso)
+}
+
+export function whenLabel(iso: string, nowIso: string): string {
+  const seconds = (Date.parse(nowIso) - Date.parse(iso)) / 1000
+  return seconds >= 0 && seconds < 120 ? '방금' : formatTime(iso)
+}

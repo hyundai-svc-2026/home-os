@@ -12,13 +12,22 @@
   --ink: #13263b;
   --ink-muted: #5b6573;
 
-  --radius-card: 14px;
+  --radius-card: 10px;
+  --radius-button: 8px;
+  --radius-tag: 4px;
   --radius-chip: 999px;
+  --border: 1.5px;
+  --touch: 44px;
+  --tabbar: 56px;
+  --phone: 390px;
+  --gutter: 20px;
 
+  --step--2: 0.75rem;
   --step--1: 0.8125rem;
-  --step-0: 0.9375rem;
-  --step-1: 1.0625rem;
-  --step-2: 1.375rem;
+  --step-0: 0.875rem;
+  --step-1: 0.9375rem;
+  --step-2: 1rem;
+  --step-3: 1.25rem;
 
   font-family: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
   font-size: 16px;
