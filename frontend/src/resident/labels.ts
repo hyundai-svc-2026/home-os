@@ -1,4 +1,4 @@
-import type { NoticeAction, NoticeActionResult, Proposal, ProposalAction } from '../api/types'
+import type { Delivery, ResidentNotice, NoticeAction, NoticeActionResult, Proposal, ProposalAction } from '../api/types'
 
 export function approveLabel(proposal: Pick<Proposal, 'steps'>): string {
   const commands = new Set(proposal.steps.map((step) => step.command))
@@ -23,4 +23,26 @@ export function actionFeedback(result: NoticeActionResult): string {
   if (!result.interest || !change || change.noticeId !== result.noticeId) return base
   const sign = change.delta >= 0 ? '+' : ''
   return `${base} · ${result.interest.topic} 관심도 ${sign}${change.delta.toFixed(1)} (${change.strength.toFixed(1)})`
+}
+
+const DELIVERY_LABEL: Record<Delivery, string> = {
+  즉시: '즉시 알림',
+  '아침 브리핑': '아침 브리핑',
+  게시판: '게시판에만',
+}
+
+export function deliveryLabel(delivery: Delivery): string {
+  return DELIVERY_LABEL[delivery]
+}
+
+export function chatSuggestions(notice: ResidentNotice): string[] {
+  const items: string[] = []
+  if (notice.judgment.mySchedule) items.push('그 시간에 집에 없어요')
+  if (notice.actionNeeded) items.push('무엇을 준비하나요')
+  return items
+}
+
+export function withoutTitle(message: string, title: string | undefined): string {
+  const prefix = title ? `${title} · ` : ''
+  return prefix && message.startsWith(prefix) ? message.slice(prefix.length) : message
 }
