@@ -52,9 +52,10 @@ _mock = {}
 
 
 class _DeviceError(Exception):
-    def __init__(self, code, maybe_sent=False):
+    def __init__(self, code, maybe_sent=False, rate_limited=False):
         super().__init__(code)
         self.code = code
+        self.rate_limited = rate_limited  # SmartThings 호출 한도(429). 잠시 뒤 다시 시도할 수 있음
         self.maybe_sent = maybe_sent  # 응답을 못 받았을 뿐 요청은 도착했을 수 있음 (시간 초과·연결 끊김)
 
 
@@ -219,7 +220,8 @@ def _request(method, url, body=None, timeout=None):
         with _opener.open(req, timeout=timeout or _timeout()) as resp:
             raw = resp.read()
     except urllib.error.HTTPError as e:
-        raise _DeviceError("TOKEN_EXPIRED" if e.code in (401, 403) else "NO_RESPONSE")
+        raise _DeviceError("TOKEN_EXPIRED" if e.code in (401, 403) else "NO_RESPONSE",
+                           rate_limited=e.code == 429)
     except urllib.error.URLError as e:
         # 연결 자체를 못 한 경우는 요청이 도착하지 않았다. 시간 초과는 도착했을 수 있다
         raise _DeviceError("NO_RESPONSE", maybe_sent=isinstance(e.reason, TimeoutError))
@@ -261,7 +263,7 @@ def _st_status(st_id, timeout=None):
     return switch, power
 
 
-STATUS_TTL = 5.0     # 조회 결과를 재사용하는 시간(초). SmartThings 호출 한도(429) 방지
+STATUS_TTL = 10.0    # 조회 결과를 재사용하는 시간(초). SmartThings 호출 한도(429) 방지
 STATUS_STALE = 30.0  # 조회가 실패하면 이 시간 안의 마지막 값을 대신 쓴다
 _status_cache = {}   # SmartThings 기기 번호 -> (읽은 시각, (switch, power))
 
@@ -371,17 +373,25 @@ def _real_set_switch_locked(device_id, command, st_id, started):
     try:
         current, _ = _st_status(st_id, timeout=budget())
     except _DeviceError as e:
-        return _set_result(device_id, command, False, False, None, started, e.code)
+        if not e.rate_limited:
+            return _set_result(device_id, command, False, False, None, started, e.code)
+        current = None  # 호출 한도에 걸려 현재 상태를 모른다. 명령은 같은 결과가 되므로 그대로 보낸다
     if current == command:
         return _set_result(device_id, command, True, True, current, started, None)
     body = {"commands": [{"component": "main", "capability": "switch", "command": command}]}
     send_error = None
-    try:
-        _request("POST", f"{_api()}/devices/{quote(st_id, safe='')}/commands", body, timeout=budget())
-    except _DeviceError as e:
-        if not e.maybe_sent:
-            return _set_result(device_id, command, False, False, current, started, e.code)
-        send_error = e.code  # 응답만 못 받았을 수 있으므로 상태를 확인해 본다
+    while True:
+        try:
+            _request("POST", f"{_api()}/devices/{quote(st_id, safe='')}/commands", body, timeout=budget())
+            break
+        except _DeviceError as e:
+            if e.rate_limited and deadline - time.monotonic() > POLL_INTERVAL:
+                time.sleep(POLL_INTERVAL)  # 호출 한도: 잠시 뒤 다시 보낸다
+                continue
+            if not e.maybe_sent:
+                return _set_result(device_id, command, False, False, current, started, e.code)
+            send_error = e.code  # 응답만 못 받았을 수 있으므로 상태를 확인해 본다
+            break
     last = current
     while True:
         remaining = deadline - time.monotonic()

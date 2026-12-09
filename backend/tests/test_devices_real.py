@@ -271,6 +271,28 @@ class TestStatusCache(RealBase):
         self.assertEqual(devices.get_status("plug-A")["error"], "TOKEN_EXPIRED")
 
 
+class TestRateLimit(RealBase):
+    """SmartThings 호출 한도(429)에 걸려도 끄기 명령은 전달된다."""
+
+    def test_off_when_status_read_is_rate_limited(self):
+        self.st.rate_limit_status = 1  # 명령 전 상태 조회가 429
+        r = devices.set_switch("plug-A", "off")
+        self.assertEqual((r["ok"], r["confirmed"], r["error"]), (True, True, None))
+        self.assertEqual(len(self.st.commands()), 1)
+
+    def test_off_when_command_is_rate_limited_once(self):
+        self.st.rate_limit_command = 1
+        r = devices.set_switch("plug-A", "off")
+        self.assertEqual((r["ok"], r["confirmed"], r["error"]), (True, True, None))
+        self.assertEqual(len(self.st.commands()), 2)
+
+    def test_gives_up_when_always_rate_limited(self):
+        self.st.rate_limit_command = 1000
+        r = devices.set_switch("plug-A", "off")
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["error"], "NO_RESPONSE")
+
+
 class TestRealSetSwitch(RealBase):
     def test_off_confirmed(self):
         self.st.apply_after = 0.5

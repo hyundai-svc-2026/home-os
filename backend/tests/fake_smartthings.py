@@ -17,6 +17,8 @@ class FakeSmartThings:
         # st_id -> {"label", "switch", "power", "has_power"}
         self.devices = {}
         self.requests = []  # (method, path, body)
+        self.rate_limit_status = 0  # 앞으로 N번의 상태 조회에 429 로 응답
+        self.rate_limit_command = 0  # 앞으로 N번의 명령에 429 로 응답
         self.status_delay = 0.0   # 상태 조회 응답 지연(초)
         self.command_delay = 0.0  # 명령 응답 지연(초)
         self.list_delay = 0.0
@@ -78,6 +80,9 @@ class FakeSmartThings:
                     return self._send(200, fake._list_page(self.path))
                 if len(parts) == 4 and parts[:2] == ["v1", "devices"] and parts[3] == "status":
                     time.sleep(fake.status_delay)
+                    if fake.rate_limit_status > 0:
+                        fake.rate_limit_status -= 1
+                        return self._send(429, {"error": {"code": "TooManyRequestError"}})
                     if fake.fail_status:
                         return self._send(fake.fail_status, {"error": {}})
                     dev = fake.devices.get(parts[2])
@@ -101,6 +106,9 @@ class FakeSmartThings:
                 if not self._auth_ok():
                     return self._send(401, {"error": {"code": "UnauthorizedError"}})
                 time.sleep(fake.command_delay)
+                if fake.rate_limit_command > 0:
+                    fake.rate_limit_command -= 1
+                    return self._send(429, {"error": {"code": "TooManyRequestError"}})
                 if fake.fail_command:
                     return self._send(fake.fail_command, {"error": {}})
                 parts = urlparse(self.path).path.strip("/").split("/")
