@@ -4,50 +4,11 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { ResidentNotice } from '../api/types'
 import { mockApi } from '../test/fetchMock'
+import { scienceClass } from '../test/fixtures'
 import { NoticeChat } from './NoticeChat'
 import { NoticeDetail } from './NoticeDetail'
 
-const notice: ResidentNotice = {
-  id: 'N-009',
-  source: '사진',
-  original: '어린이 겨울 과학 교실. 12월 20일 14:00. 선착순 20명을 모집합니다.',
-  originalUrl: '/notices/N-009/original',
-  revision: 1,
-  activeVersion: 1,
-  publishedAt: '2026-12-09T12:30:04+09:00',
-  status: '전달됨',
-  title: '어린이 겨울 과학 교실',
-  type: '모집',
-  topic: '어린이 프로그램',
-  start: '2026-12-20T14:00:00+09:00',
-  end: null,
-  target: { dong: '', lines: [] },
-  timetable: [],
-  actionNeeded: false,
-  deadline: { at: null, firstCome: true, note: '선착순 20명' },
-  place: null,
-  alternative: null,
-  judgment: {
-    noticeId: 'N-009',
-    household: '103-804',
-    isTarget: true,
-    mySchedule: null,
-    mySchedules: [],
-    category: '원하는 정보',
-    interest: { interestId: 'I-001', relevance: 1, reason: '어린이 대상 프로그램 모집임' },
-    steps: [
-      { step: 1, name: '대상', result: '전체 세대 대상' },
-      { step: 2, name: '준비할 일', result: '없음' },
-      { step: 3, name: '그만 받는 주제', result: '아님' },
-      { step: 4, name: '관심 매칭', result: '아이 프로그램 · 높음 · 어린이 대상 프로그램 모집임' },
-      { step: 5, name: '점수와 전달', result: '0.8 · 즉시 알림 · 선착순 20명' },
-    ],
-    score: 0.8,
-    delivery: '즉시',
-    message: '어린이 겨울 과학 교실 · 선착순 20명 · 말씀하신 아이 프로그램이에요',
-  },
-  actions: ['열람', '신청', '관심 없음'],
-}
+const notice = scienceClass
 
 function renderAt(path: string) {
   const router = createMemoryRouter(
@@ -67,20 +28,28 @@ const baseRoutes = [
 ]
 
 describe('NoticeDetail', () => {
-  it('shows why it arrived as an open table with the sign-up button', async () => {
+  it('explains why it arrived and offers the sign-up button', async () => {
     const calls = mockApi(baseRoutes)
 
     renderAt('/notices/N-009')
 
-    expect(await screen.findByText('선착순 20명 · 말씀하신 아이 프로그램이에요')).toBeInTheDocument()
-    expect(screen.getByText('원하는 정보 · 즉시 알림')).toBeInTheDocument()
-    expect(screen.getByText('12월 20일 (일) 14:00 · 선착순 20명')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '바로 신청' })).toBeInTheDocument()
-    const reasons = screen.getByRole('region', { name: '왜 이 알림이 왔나요' })
-    expect(within(reasons).getAllByRole('listitem')).toHaveLength(5)
+    expect(await screen.findByRole('heading', { name: '어린이 겨울 과학 교실' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '왜 이 알림이 왔나요?' })).toBeInTheDocument()
+    expect(screen.getByText('12월 20일 (일) 14:00, 선착순 20명')).toBeInTheDocument()
+    const reasons = screen.getByRole('region', { name: '이래서 알려드렸어요' })
+    expect(within(reasons).getAllByRole('term').map((term) => term.textContent)).toEqual(['대상', '관심', '시점'])
     expect(within(reasons).getByText('0.8 · 즉시 알림 · 선착순 20명')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '이 공지에 대해 묻기' })).toHaveAttribute('href', '/notices/N-009/chat')
+    expect(screen.getByRole('button', { name: '관심 없음' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '바로 신청' })).toBeInTheDocument()
     expect(calls.some((call) => call.method === 'POST' && JSON.parse(String(call.body)).action === '열람')).toBe(true)
+  })
+
+  it('links to the notice chat when there is nothing to sign up for', async () => {
+    mockApi([{ ...baseRoutes[0], body: { ...notice, actions: ['열람'] } }, ...baseRoutes.slice(1)])
+
+    renderAt('/notices/N-009')
+
+    expect(await screen.findByRole('link', { name: '이 공지 물어보기' })).toHaveAttribute('href', '/notices/N-009/chat')
   })
 
   it('shows the interest change after signing up', async () => {
@@ -152,9 +121,11 @@ describe('NoticeChat', () => {
 
     renderAt('/notices/N-001/chat')
 
-    expect(await screen.findByText('필요한 정보 · 우리 집은 12월 10일 (목) 10:30–12:00')).toBeInTheDocument()
+    expect(await screen.findByText('우리 집 기준')).toBeInTheDocument()
+    expect(screen.getByText('12월 10일 (목) 10:30–12:00')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '무엇을 준비하나요' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '그 시간에 집에 없어요' }))
+    expect(await screen.findByText('그 시간에 집에 없어요')).toBeInTheDocument()
 
     expect(await screen.findByText('추가 소독이 12월 11일(금) 13:00–14:30에 있습니다.')).toBeInTheDocument()
     expect(screen.getByText('근거 · 12월 세대 소독')).toBeInTheDocument()
@@ -186,6 +157,6 @@ describe('NoticeChat', () => {
     await userEvent.type(await screen.findByLabelText('질문 입력'), 'B2 주차장 조명이 꺼져 있어요')
     await userEvent.click(screen.getByRole('button', { name: '보내기' }))
 
-    expect(await screen.findByText('답변이 오면 알려 드릴게요.')).toBeInTheDocument()
+    expect(await screen.findByText('답변이 오면 알려드릴게요.')).toBeInTheDocument()
   })
 })

@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { Interest } from '../api/types'
 import { mockApi } from '../test/fetchMock'
+import { calmDashboard } from '../test/fixtures'
 import { Interests } from './Interests'
 
 const interest: Interest = {
@@ -26,43 +27,57 @@ function renderPage() {
 }
 
 describe('Interests', () => {
-  it('shows each interest with its strength, history and the muted topics', async () => {
-    mockApi([{ method: 'GET', path: '/households/103-804/interests', body: { items: [interest], mutedTopics: ['주민 행사'] } }])
-
-    renderPage()
-
-    expect(await screen.findByText('아이 프로그램')).toBeInTheDocument()
-    expect(screen.getByRole('meter', { name: '아이 프로그램 관심도' })).toHaveAttribute('aria-valuenow', '1')
-    expect(screen.getByText('대화로 등록 · 관심도 1.0 · 12월 9일 신청 +0.2')).toBeInTheDocument()
-    expect(screen.getByText('생성')).toBeInTheDocument()
-    expect(screen.getByText('주민 행사')).toBeInTheDocument()
-  })
-
-  it('explains when a dormant interest will disappear', async () => {
+  it('lists the interests being followed and the muted topics', async () => {
     mockApi([
       {
         method: 'GET',
         path: '/households/103-804/interests',
-        body: { items: [{ ...interest, topic: '요가 강좌', strength: 0.3, state: '휴면', lastReactedAt: '2026-11-01T09:00:00+09:00', history: [] }], mutedTopics: [] },
+        body: { items: [interest, { ...interest, id: 'I-002', topic: '요가 강좌', strength: 0.3, state: '휴면', history: [] }], mutedTopics: ['주민 행사'] },
       },
+      { method: 'GET', path: '/households/103-804/dashboard', body: { ...calmDashboard, briefing: null } },
     ])
 
     renderPage()
 
-    expect(await screen.findByText('관심도 0.3 · 알림이 가지 않아요 · 반응이 없으면 5월 1일에 사라져요')).toBeInTheDocument()
+    expect(await screen.findByText('아이 프로그램')).toBeInTheDocument()
+    expect(screen.getByText('대화에서 등록했어요')).toBeInTheDocument()
+    expect(screen.getByText('요즘 열어 보지 않아서 알림을 잠시 멈췄어요')).toBeInTheDocument()
+    expect(screen.getByText('그만 받는 주제 · 주민 행사')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '처음 보는 소식' })).not.toBeInTheDocument()
+  })
+
+  it('offers a first-seen topic from the briefing', async () => {
+    const calls = mockApi([
+      { method: 'GET', path: '/households/103-804/interests', body: { items: [], mutedTopics: [] } },
+      { method: 'GET', path: '/households/103-804/dashboard', body: calmDashboard },
+      {
+        method: 'POST',
+        path: '/households/103-804/notices/N-002/actions',
+        body: { noticeId: 'N-002', action: '계속 받기', applied: true, interest: null, mutedTopics: [] },
+      },
+    ])
+
+    renderPage()
+    const offer = await screen.findByRole('region', { name: '처음 보는 소식' })
+    expect(within(offer).getByText('부녀회 바자회 참가자 모집')).toBeInTheDocument()
+    await userEvent.click(within(offer).getByRole('button', { name: '더 받기' }))
+
+    expect(await screen.findByText('앞으로 이런 소식도 알려 드릴게요')).toBeInTheDocument()
+    const sent = calls.find((call) => call.method === 'POST')
+    expect(sent && JSON.parse(String(sent.body))).toEqual({ action: '계속 받기' })
   })
 
   it('registers an interest from a sentence', async () => {
     const calls = mockApi([
       { method: 'GET', path: '/households/103-804/interests', body: { items: [], mutedTopics: [] } },
+      { method: 'GET', path: '/households/103-804/dashboard', body: calmDashboard },
       { method: 'POST', path: '/households/103-804/interests', status: 201, body: { ...interest, strength: 0.8, history: [] } },
     ])
 
     renderPage()
-    await userEvent.type(await screen.findByLabelText('관심사 말하기'), '아이 프로그램 알려줘')
-    await userEvent.click(screen.getByRole('button', { name: '등록' }))
+    await userEvent.type(await screen.findByLabelText('관심사 말하기'), '아이 프로그램 알려줘{Enter}')
 
-    expect(await screen.findByText("'아이 프로그램' 소식을 알려 드릴게요.")).toBeInTheDocument()
+    expect(await screen.findByText("'아이 프로그램' 소식을 알려드릴게요")).toBeInTheDocument()
     const sent = calls.find((call) => call.method === 'POST')
     expect(sent && JSON.parse(String(sent.body))).toEqual({ text: '아이 프로그램 알려줘' })
   })
