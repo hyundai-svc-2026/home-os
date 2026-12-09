@@ -3,16 +3,9 @@ import { formatMonthDay, formatTime } from '../lib/format'
 import { joinNames, withParticle } from '../lib/korean'
 import { SETTINGS } from '../demo/seed'
 
-export const CLASS_LABEL: Record<DeviceClass, string> = {
-  발열: '열이 나는 기기',
-  '상시 가동': '항상 켜 두는 기기',
-  일반: '그 밖의 기기',
-  미분류: '아직 모르는 기기',
-}
-
 export const ASK_OPTIONS: { label: string; deviceClass: DeviceClass }[] = [
-  { label: '히터·난방기', deviceClass: '발열' },
-  { label: '고데기·다리미', deviceClass: '발열' },
+  { label: '히터나 난방기', deviceClass: '발열' },
+  { label: '고데기나 다리미', deviceClass: '발열' },
   { label: '항상 켜 두는 기기', deviceClass: '상시 가동' },
   { label: '기타', deviceClass: '일반' },
 ]
@@ -22,7 +15,7 @@ export function deviceName(devices: Device[] | undefined, id: string): string {
 }
 
 export function watts(value: number | null): string {
-  return value === null ? '–' : `${Math.round(value)}W`
+  return value === null ? '–' : `${Math.round(value).toLocaleString('ko-KR')}W`
 }
 
 export function deviceStateText(device: Device): string {
@@ -34,8 +27,8 @@ export function deviceStateText(device: Device): string {
 
 export function excludedText(name: string, reason: string): string {
   const subject = withParticle(name, '은', '는')
-  if (reason.startsWith('상시 가동')) return `${subject} 항상 켜 두는 기기라 건드리지 않아요`
-  if (reason.startsWith('발열')) return `${subject} 열이 나는 기기라 원격으로 켜지 않아요`
+  if (reason.startsWith('상시 가동')) return `${subject} 상시 가동 기기라 그대로 둬요`
+  if (reason.startsWith('발열')) return `${subject} 발열 기기라 원격으로 켜지 않아요`
   if (reason.startsWith('묻지 않음')) return `${subject} 당분간 여쭤보지 않기로 해서 그대로 둬요`
   return `${name}: ${reason}`
 }
@@ -54,38 +47,68 @@ export function whyText(proposal: Proposal, at: string): string {
   return `${formatTime(at)}에 ${leave}, 외출할 때마다 확인하기로 한 기기가 켜져 있었어요.`
 }
 
+function onDevices(proposal: Proposal, devices: Device[], command: 'on' | 'off'): Device[] {
+  return proposal.steps
+    .filter((step) => step.command === command)
+    .map((step) => devices.find((device) => device.id === step.device))
+    .filter((device): device is Device => device !== undefined)
+}
+
 export function usageLine(proposal: Proposal, devices: Device[] | undefined): string | null {
   if (!devices || proposal.state !== '승인 대기') return null
-  const using = proposal.steps
-    .filter((step) => step.command === 'off')
-    .map((step) => devices.find((device) => device.id === step.device))
-    .filter((device): device is Device => device !== undefined && device.switch === 'on')
-  if (using.length === 0) return null
-  const usage = using.map((device) => `${device.label} ${watts(device.power)}`).join(', ')
-  if (proposal.trigger === '장기 부재') return `${usage}를 계속 쓰고 있어요`
-  if (proposal.ask) return `${usage} 사용 중`
-  return `외출하시는 것 같아요 · ${usage} 사용 중`
+  const using = onDevices(proposal, devices, 'off').filter((device) => device.switch === 'on')
+  if (using.length === 0 || (!proposal.ask && proposal.trigger !== '장기 부재')) return null
+  const total = using.reduce((sum, device) => sum + (device.power ?? 0), 0)
+  return `지금 ${watts(total)}를 쓰고 있어요`
+}
+
+const PROPOSAL_LABEL: Record<string, string> = {
+  출차: '출차를 확인했어요',
+  '귀가 준비': '입차를 확인했어요',
+  '외출 버튼': '외출 버튼을 누르셨어요',
+  '엘리베이터 호출': '엘리베이터를 부르셨어요',
+  '장기 부재': '집이 오래 비어 있어요',
+  '정전 점검': '정전 점검이 있어요',
+}
+
+export function proposalLabel(proposal: Proposal): string {
+  if (proposal.ask) return '처음 보는 기기예요'
+  return PROPOSAL_LABEL[proposal.trigger] ?? '확인해 주세요'
+}
+
+export function proposalTitle(proposal: Proposal, devices: Device[] | undefined): string {
+  if (!devices) return proposal.message
+  const off = onDevices(proposal, devices, 'off').map((device) => device.label)
+  const on = onDevices(proposal, devices, 'on').map((device) => device.label)
+  if (on.length > 0 && off.length === 0) return `곧 도착하시네요.
+${withParticle(joinNames(on), '을', '를')} 다시 켜 둘까요?`
+  if (off.length === 0) return proposal.message
+  const names = joinNames(off)
+  if (proposal.trigger === '장기 부재') return `집을 비우신 지 하루가 지났어요.
+${withParticle(names, '을', '를')} 꺼 둘까요?`
+  return `${withParticle(names, '이', '가')} ${proposal.ask ? '아직 ' : ''}켜져 있어요.
+꺼 드릴까요?`
 }
 
 export function resultTitle(proposal: Proposal, devices: Device[] | undefined): string {
   const done = proposal.stepResults.filter((step) => step.confirmed)
   const names = joinNames([...new Set(done.map((step) => deviceName(devices, step.device)))])
   if (done.length === 0) return proposal.state === '승인됨' ? '처리하고 있어요' : '처리하지 못했어요'
-  const verb = done.every((step) => step.command === 'off') ? '껐습니다' : done.every((step) => step.command === 'on') ? '켰습니다' : '처리했습니다'
+  const verb = done.every((step) => step.command === 'off') ? '껐어요' : done.every((step) => step.command === 'on') ? '켰어요' : '처리했어요'
   return `${withParticle(names, '을', '를')} ${verb}`
 }
 
-export function expiryMinutes(proposal: Proposal, at: string): number | null {
-  const minutes = Math.round((Date.parse(proposal.expiresAt) - Date.parse(at)) / 60_000)
-  return minutes > 0 && minutes <= 120 ? minutes : null
+export function resultCheck(proposal: Proposal): string {
+  if (proposal.stepResults.some((step) => !step.confirmed)) return '일부 기기를 처리하지 못했어요'
+  return proposal.stepResults.every((step) => step.command === 'off') ? '꺼진 것을 다시 확인했어요' : '켜진 것을 다시 확인했어요'
+}
+
+export function keptText(name: string, reason: string): string {
+  const subject = withParticle(name, '은', '는')
+  if (reason.startsWith('발열')) return `${subject} 발열 기기라 원격으로 켜지 않았어요`
+  return `${subject} 켜진 채로 두었어요`
 }
 
 export function proposedAt(proposal: Proposal): string {
   return new Date(Date.parse(proposal.expiresAt) - SETTINGS.proposal.decisionMinutes * 60_000).toISOString()
-}
-
-export function withoutAsk(proposal: Proposal): string {
-  if (!proposal.ask) return proposal.message
-  const suffix = ` ${proposal.ask.message}`
-  return proposal.message.endsWith(suffix) ? proposal.message.slice(0, -suffix.length) : proposal.message
 }

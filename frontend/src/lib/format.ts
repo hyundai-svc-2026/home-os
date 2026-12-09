@@ -43,3 +43,17 @@ export function whenLabel(iso: string, nowIso: string): string {
   const seconds = (Date.parse(nowIso) - Date.parse(iso)) / 1000
   return seconds >= 0 && seconds < 120 ? '방금' : formatTime(iso)
 }
+
+const slashFormat = new Intl.DateTimeFormat('en-US', { timeZone: KST, month: 'numeric', day: '2-digit' })
+
+export const formatSlashDate = (iso: string) => {
+  const parts = slashFormat.formatToParts(new Date(iso))
+  const month = parts.find((part) => part.type === 'month')!.value
+  const day = parts.find((part) => part.type === 'day')!.value
+  return `${month}/${day}`
+}
+
+export function dayTag(iso: string, nowIso: string): string {
+  const relative = relativeDay(iso, nowIso)
+  return relative === formatMonthDay(iso) ? formatSlashDate(iso) : relative
+}

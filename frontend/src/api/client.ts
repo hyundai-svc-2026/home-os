@@ -85,9 +85,9 @@ export const api = {
     request<NoticeActionResult>('POST', `${household(id)}/notices/${encodeURIComponent(noticeId)}/actions`, { action }),
   noticeOriginalUrl: (noticeId: string) => `${API_BASE}/notices/${encodeURIComponent(noticeId)}/original`,
 
-  chats: (id: string, noticeId: string) =>
-    request<{ items: Chat[] }>('GET', `${household(id)}/chat?noticeId=${encodeURIComponent(noticeId)}`),
-  ask: (id: string, question: string, noticeId: string | null) =>
+  chats: (id: string, noticeId?: string) =>
+    request<{ items: Chat[] }>('GET', noticeId ? `${household(id)}/chat?noticeId=${encodeURIComponent(noticeId)}` : `${household(id)}/chat`),
+  ask: (id: string, question: string, noticeId: string | null = null) =>
     request<Chat>('POST', `${household(id)}/chat`, noticeId ? { question, noticeId } : { question }),
 
   devices: (id: string) => request<{ items: Device[] }>('GET', `${household(id)}/devices`),
