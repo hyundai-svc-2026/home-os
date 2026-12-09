@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
-from .api import router
+from .api import ai_router, router
 from .services.common import DemoError
 from .services.demo import DemoState
 
@@ -46,12 +46,8 @@ def create_app(demo: DemoState | None = None) -> FastAPI:
 
     app = FastAPI(title="Home OS API", lifespan=lifespan)
     app.state.demo = state
-
-    @app.middleware("http")
-    async def synchronize_demo(request: Request, call_next):
-        async with lock:
-            state.tick()
-            return await call_next(request)
+    app.state.demo_lock = lock
+    app.state.inquiry_lock = asyncio.Lock()
 
     @app.exception_handler(DemoError)
     async def handle_demo_error(request: Request, error: DemoError) -> JSONResponse:
@@ -81,6 +77,7 @@ def create_app(demo: DemoState | None = None) -> FastAPI:
         return HealthResponse(status="ok")
 
     app.include_router(router)
+    app.include_router(ai_router)
     return app
 
 

@@ -1,14 +1,19 @@
 from pathlib import PureWindowsPath
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, File, Form, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
+from .agent.claude import ClaudeError
 from .agent.ports import NoticeInput
-from .services.common import DemoError, as_kst, invalid, not_found, stamp
+from .agent.schemas import NoticeType, Topic
+from .request_state import lock_demo, transaction
+from .services.common import DemoError, as_kst, conflict, invalid, not_found, stamp
 from .services.demo import DemoState
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(lock_demo)])
+ai_router = APIRouter()
 SOURCE_FORMATS = {"사진": {"image/jpeg", "image/png"}, "PDF": {"application/pdf"}}
 MEDIA_SIGNATURES = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG\r\n\x1a\n", "application/pdf": b"%PDF-"}
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -22,8 +27,6 @@ def non_empty(value: str) -> str:
 
 Text = Annotated[str, AfterValidator(non_empty)]
 PositiveInt = Annotated[StrictInt, Field(gt=0)]
-NoticeType = Literal["정전 점검", "단수", "세대 소독", "승강기 점검", "주차 구역 공사", "시설 이용 중단", "모집", "행사", "홍보", "결과 안내", "기타"]
-Topic = Literal["어린이 프로그램", "주민 행사", "운동·건강", "문화·강좌", "생활 점검", "시설·공사", "관리비·회의", "안전·질서", "환경·분리배출", "기타"]
 
 
 class Body(BaseModel):
@@ -143,8 +146,8 @@ def demo(request: Request) -> DemoState:
     return request.app.state.demo
 
 
-@router.post("/admin/notices", status_code=201, tags=["공지 관리"])
-def create_notice(
+@ai_router.post("/admin/notices", status_code=201, tags=["공지 관리"], responses={503: {}})
+async def create_notice(
     request: Request,
     source: Annotated[Literal["글", "사진", "PDF"], Form()],
     text: Annotated[str | None, Form()] = None,
@@ -160,7 +163,7 @@ def create_notice(
         media = file.content_type
         if media not in SOURCE_FORMATS[source]:
             raise DemoError(415, "UNSUPPORTED_MEDIA_TYPE", "지원하지 않는 공지 파일 형식입니다.")
-        content = file.file.read(MAX_UPLOAD_BYTES + 1)
+        content = await file.read(MAX_UPLOAD_BYTES + 1)
         if len(content) > MAX_UPLOAD_BYTES:
             raise invalid("file", "공지 첨부는 5 MiB 이하여야 합니다.")
         if not content.startswith(MEDIA_SIGNATURES[media]):
@@ -169,7 +172,15 @@ def create_notice(
         if not filename:
             raise invalid("file", "파일 이름을 입력해 주세요.")
         input_data = NoticeInput(source, None, filename, media, content)
-    return demo(request).notices.register(input_data).view()
+    async with transaction(request) as state:
+        today = state.now().date()
+    fixture = state.notices.find_fixture(input_data)
+    try:
+        analyzed = await run_in_threadpool(state.agent.analyze_notice, input_data, fixture, today)
+        async with transaction(request):
+            return state.notices.register(input_data, fixture, analyzed).view()
+    except (ClaudeError, DemoError):
+        raise DemoError(503, "NOTICE_PARSE_UNAVAILABLE", "공지 정리 결과를 확인할 수 없습니다.") from None
 
 
 @router.get("/admin/notices", tags=["공지 관리"])
@@ -201,16 +212,28 @@ def edit_notice(request: Request, noticeId: str, body: NoticePatch) -> dict:
     return notices.edit(notices.get(noticeId), body.changes())
 
 
-@router.post("/admin/notices/{noticeId}/publish", tags=["공지 관리"])
-def publish_notice(request: Request, noticeId: str, body: Publish) -> dict:
-    state = demo(request)
-    return state.notices.publish([(noticeId, body.revision)], state.now())[0]
+async def deliver(request: Request, notices: list[tuple[str, int]]) -> list[dict]:
+    async with transaction(request) as state:
+        drafts, candidates = state.notices.plan_delivery(notices)
+    try:
+        matches = {
+            key: await run_in_threadpool(state.agent.match_interest, material, interest)
+            for key, (material, interest) in candidates.items()
+        }
+    except ClaudeError:
+        raise DemoError(503, "AI_AGENT_UNAVAILABLE", "관심사 매칭을 완료할 수 없습니다.") from None
+    async with transaction(request):
+        return state.notices.publish(notices, state.now(), drafts, matches)
 
 
-@router.post("/admin/notices/batch-publish", tags=["공지 관리"])
-def publish_notices(request: Request, body: BatchPublish) -> dict:
-    state = demo(request)
-    items = state.notices.publish([(item.noticeId, item.revision) for item in body.notices], state.now())
+@ai_router.post("/admin/notices/{noticeId}/publish", tags=["공지 관리"], responses={503: {}})
+async def publish_notice(request: Request, noticeId: str, body: Publish) -> dict:
+    return (await deliver(request, [(noticeId, body.revision)]))[0]
+
+
+@ai_router.post("/admin/notices/batch-publish", tags=["공지 관리"], responses={503: {}})
+async def publish_notices(request: Request, body: BatchPublish) -> dict:
+    items = await deliver(request, [(item.noticeId, item.revision) for item in body.notices])
     return {"items": items, "breakdown": {
         key: sum(item["breakdown"][key] for item in items) for key in ("immediate", "briefing", "board")
     }}
@@ -247,17 +270,21 @@ def list_interests(request: Request, household: str) -> dict:
     return {"items": resident["interests"], "mutedTopics": resident["mutedTopics"]}
 
 
-@router.post("/households/{household}/interests", status_code=201, tags=["AI 연결"], responses={200: {}, 501: {}})
-def interest_from_chat(request: Request, response: Response, household: str, body: InterestText) -> dict:
-    state = demo(request)
-    resident = state.household(household)
+@ai_router.post("/households/{household}/interests", status_code=201, tags=["관심사"], responses={200: {}, 503: {}})
+async def interest_from_chat(request: Request, response: Response, household: str, body: InterestText) -> dict:
+    async with transaction(request) as state:
+        state.household(household)
     try:
-        result = state.agent.extract_interest(body.text)
-    except NotImplementedError:
-        raise DemoError(501, "AI_AGENT_NOT_CONFIGURED", "자연어 관심사 등록을 준비 중입니다.") from None
+        result = await run_in_threadpool(state.agent.extract_interest, body.text)
+    except ClaudeError:
+        raise DemoError(503, "AI_AGENT_UNAVAILABLE", "관심사를 추출할 수 없습니다.") from None
     if not result:
         raise invalid("text", "관심사를 찾을 수 없습니다.")
-    interest, created = state.notices.add_interest(resident, result["field"], result["topic"], "대화", state.now())
+    async with transaction(request):
+        interest, created = state.notices.add_interest(
+            state.household(household), result["field"], result["topic"], "대화", state.now(),
+        )
+        interest = interest.copy()
     response.status_code = 201 if created else 200
     return interest
 
@@ -351,19 +378,59 @@ def follow_up(request: Request, household: str, proposalId: str, body: FollowUp)
     return devices.follow_up(devices.get_proposal(household, proposalId), body.device, body.kind, body.accepted)
 
 
-@router.post("/households/{household}/chat", status_code=201, tags=["RAG 연결"], responses={501: {}})
-def ask_chat(request: Request, household: str, body: ChatQuestion) -> dict:
-    state = demo(request)
-    resident = state.household(household)
-    notice = state.notices.get(body.noticeId, published=True).view(published=True) if body.noticeId else None
+@ai_router.post("/households/{household}/chat", status_code=201, tags=["대화"], responses={503: {}})
+async def ask_chat(request: Request, household: str, body: ChatQuestion) -> dict:
+    notice_id = body.noticeId
+    async with transaction(request) as state:
+        resident = state.household(household)
+        notice_version = None
+        if notice_id:
+            notice = state.notices.get(notice_id, published=True)
+            notice_version = notice.publication["version"]
+            evidence = state.evidence.notice(
+                notice.view(published=True), resident, notice.judgments[household], notice.fixture_id, body.question,
+            )
+        else:
+            evidence = state.evidence.general(body.question, state.answered_evidence())
     try:
-        answer = state.rag.answer(resident, body.question, notice)
-    except NotImplementedError:
-        raise DemoError(501, "RAG_NOT_CONFIGURED", "공지·관리사무소 대화 연결을 준비 중입니다.") from None
-    chat = {"id": state.new_id("CH"), "household": household, "noticeId": body.noticeId,
-            "question": body.question, **answer, "at": stamp(state.now())}
-    state.chats.append(chat)
-    return chat
+        answer = await run_in_threadpool(state.rag.answer, body.question, evidence)
+    except ClaudeError:
+        raise DemoError(503, "RAG_UNAVAILABLE", "근거 답변을 생성할 수 없습니다.") from None
+
+    if answer is not None:
+        return await record_chat(request, household, body, notice_version, answer)
+
+    async with request.app.state.inquiry_lock:
+        async with transaction(request):
+            similar_id = state.same_pending_inquiry(body.question, notice_id)
+            pending = state.pending_inquiries(notice_id) if similar_id is None else []
+        if pending:
+            try:
+                similar_id = await run_in_threadpool(state.agent.match_inquiry, body.question, pending)
+            except ClaudeError:
+                raise DemoError(503, "AI_AGENT_UNAVAILABLE", "기존 문의와 비교할 수 없습니다.") from None
+        return await record_chat(request, household, body, notice_version, None, similar_id)
+
+
+async def record_chat(
+    request: Request, household: str, body: ChatQuestion, notice_version: int | None,
+    answer: dict | None, similar_id: str | None = None,
+) -> dict:
+    notice_id = body.noticeId
+    async with transaction(request) as state:
+        if notice_id and state.notices.get(notice_id, published=True).publication["version"] != notice_version:
+            raise conflict("답변을 생성하는 중 공지가 변경되었습니다. 다시 질문해 주세요.")
+        inquiry_id = None
+        if answer is None:
+            inquiry_id = state.queue_inquiry(household, notice_id, body.question, similar_id)
+            answer = {"answer": "관리사무소에 문의를 전달했습니다", "grounds": []}
+        chat = {
+            "id": state.new_id("CH"), "household": household, "noticeId": notice_id,
+            "question": body.question, "answer": answer["answer"], "grounds": answer["grounds"],
+            "inquiryId": inquiry_id, "at": stamp(state.now()),
+        }
+        state.chats.append(chat)
+        return chat
 
 
 @router.get("/households/{household}/chat", tags=["대화"])

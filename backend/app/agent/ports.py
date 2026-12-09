@@ -1,4 +1,8 @@
 from dataclasses import dataclass
+from datetime import date
+from typing import Protocol
+
+from .schemas import NoticeAnalysis
 
 
 @dataclass(frozen=True)
@@ -10,14 +14,13 @@ class NoticeInput:
     content: bytes | None
 
 
-class AgentPort:
+class AgentPort(Protocol):
     """Integration points for structured notice analysis and interest extraction."""
 
-    def analyze_notice(self, notice: NoticeInput) -> tuple[str, dict] | None:
-        return None
+    def analyze_notice(self, notice: NoticeInput, fixture: dict | None, today: date) -> NoticeAnalysis | None: ...
 
-    def match_interest(self, notice: dict, interest: dict) -> dict | None:
-        return None
+    def match_interest(self, notice: dict, interest: dict) -> dict | None: ...
 
-    def extract_interest(self, text: str) -> dict:
-        raise NotImplementedError
+    def extract_interest(self, text: str) -> dict | None: ...
+
+    def match_inquiry(self, question: str, pending: list[dict]) -> str | None: ...
