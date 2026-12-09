@@ -13,11 +13,11 @@
 
 ### 현재 데모 구현
 
-- 초기값은 서버 프로세스에 적재된다. 공지, 기기 전원, 제안, 택배 등 작업 중 생긴 변경은 서버를 재시작하면 초기화된다. 제안 승인은 시연용 기기 상태에 반영된다.
+- Docker Compose에서는 PostgreSQL에 공지·첨부, 알림, 대화·문의, 기기 상태, 승인과 예약을 저장한다. 서버가 재시작하면 기존 데이터를 다시 불러오고 미완료 예약을 확인한다. PostgreSQL을 지정하지 않은 직접 실행은 가짜 기기 모드에서 프로세스 메모리를 사용한다.
 - `ANTHROPIC_API_KEY`가 설정되면 같은 Claude 연결을 공지 분석·관심사 처리 Agent와 RAG 응답에 사용한다. Docker Compose는 저장소 루트의 로컬 `.env`에 설정된 값을 전달한다.
 - Claude는 공지 글·사진·PDF를 정리하고, 운영자는 전달 전에 정리 결과를 편집할 수 있다. RAG는 대상 세대의 현행 공지·일정 또는 관리사무소 답변을 검색하고, 확인된 인용문과 근거 ID를 반환한다. 근거가 부족하면 문의로 등록한다.
 - 키를 설정하지 않은 환경은 기존 목 데이터로 시연할 수 있다. 등록된 목 공지는 저장된 정리값을 사용하고, 새 원본은 운영자 검토용 초안으로 등록된다.
-- 통합 테스트는 저장소 루트에서 `python -m pip install -r backend/requirements-dev.txt`, `python -m unittest discover -s backend/tests -v`로 실행한다.
+- 통합 테스트는 저장소 루트에서 `python -m pip install -r backend/requirements-dev.txt`, `python -m unittest discover -s backend/tests -v`로 실행한다. PostgreSQL 복구 테스트를 포함하려면 테스트용 DB의 DSN을 `HOME_OS_TEST_DSN`에 지정한다.
 
 ### HTTP 오류
 
@@ -32,12 +32,14 @@
 | 405 | `METHOD_NOT_ALLOWED` | 지원하지 않는 메서드 |
 | 409 | `STATE_CONFLICT` | 미전달 공지 행동, 이미 답변한 문의의 다른 답변 등록, 종결 제안의 다른 선택, 이미 시작한 예약의 취소 등 |
 | 409 | `PROPOSAL_EXPIRED` | 응답 기한에 도달해 이미 실행 안 함으로 마감된 제안 |
+| 409 | `MOCK_ONLY` | 실기기 모드에서 시연 관측값 변경 요청 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 요청 또는 첨부 형식 |
 | 422 | `VALIDATION_ERROR` | 필수 필드, 열거값, 구간, 분류·옵션 조합 등 계약 위반. `fields`에 필드 경로와 메시지 포함 |
 | 503 | `NOTICE_PARSE_UNAVAILABLE` | 공지 이해 결과를 한 번 재요청한 뒤에도 구조를 검증할 수 없음 |
 | 503 | `AI_AGENT_UNAVAILABLE` | Claude 관심사 추출·매칭 또는 문의 비교 실패 |
 | 503 | `RAG_UNAVAILABLE` | Claude 근거 답변 처리 실패 |
 | 503 | `DEVICE_STATUS_UNAVAILABLE` | P5 기기 전원·전력 조회 실패 |
+| 503 | `DATABASE_UNAVAILABLE` | PostgreSQL 연결 또는 데이터 저장 실패 |
 
 HTTP 오류와 승인 후 제어 결과는 독립적이다. 접수된 제안의 실행 실패는 제안 상태와 결과 알림으로 조회한다. 기기 연동부의 내부 오류 목록과 형식은 IoT 명세를 따른다.
 
@@ -492,5 +494,14 @@ HTTP 오류와 승인 후 제어 결과는 독립적이다. 접수된 제안의 
 ### IoT 연동과 시연 데이터
 
 카드키·입차·출차의 수신 형식과 기기 어댑터는 [IoT·기기 연동 명세](API_SPECIFICATION_IOT.md)를 따른다. 수신 후 세대 상태, 장소 알림, 제안에 반영되는 값은 위의 P1·P3 응답에서 확인한다. **T06–T10, T12, A07–A08, A17–A18**
+
+<details>
+<summary><code>PATCH /demo/households/{household}/devices/{deviceId}</code> · 시연용 기기 관측값을 바꾼다</summary>
+
+- **요청 본문** · `switch`(`on` 또는 `off`)나 `power`(0 이상의 W 값) 중 하나 이상. 예시 `{"switch":"on","power":600}`.
+- **응답 `200 OK`** · 갱신된 기기 객체. 외출 중에는 변경을 외부 활동 신호로 평가한다.
+- **오류** · `404` 세대 또는 기기 없음, `409 MOCK_ONLY` 실기기 모드, `422` 필드 값 오류.
+
+</details>
 
 요청 예시의 세대·공지·기기 ID와 기대 결과는 [목 데이터](MOCK_DATA.md)에 정리되어 있다.
