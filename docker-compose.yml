@@ -1,8 +1,20 @@
 services:
   backend:
     build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      PGHOST: db
+      PGDATABASE: home_os
+      PGUSER: home_os
+      PGPASSWORD: ${HOME_OS_POSTGRES_PASSWORD:-home-os-local}
+      DEVICE_MODE: ${DEVICE_MODE:-mock}
+      DEVICE_MOCK_FAIL: ${DEVICE_MOCK_FAIL:-}
+      SMARTTHINGS_TOKEN: ${SMARTTHINGS_TOKEN:-}
+      SMARTTHINGS_DEVICE_MAP: ${SMARTTHINGS_DEVICE_MAP:-}
+      SMARTTHINGS_COMMAND_ALLOW: ${SMARTTHINGS_COMMAND_ALLOW:-}
     ports:
       - "8000:8000"
     healthcheck:
@@ -10,3 +22,19 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: home_os
+      POSTGRES_USER: home_os
+      POSTGRES_PASSWORD: ${HOME_OS_POSTGRES_PASSWORD:-home-os-local}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "home_os", "-d", "home_os"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
