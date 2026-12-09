@@ -1,4 +1,4 @@
-import type { AdminNotice, NoticePatch } from '../api/types'
+import type { AdminNotice, HouseholdDelivery, NoticePatch, NoticeSource } from '../api/types'
 import { fromLocalInput, toLocalInput } from '../lib/format'
 
 export type Draft = {
@@ -37,4 +37,23 @@ export function draftChanges(notice: AdminNotice, draft: Draft): NoticePatch {
   if (draft.alternative !== original.alternative) patch.alternative = draft.alternative.trim() || null
   if (draft.deadlineNote !== original.deadlineNote) patch.deadline = { ...notice.deadline, note: draft.deadlineNote.trim() || null }
   return patch
+}
+
+export function deliveryCounts(deliveries: HouseholdDelivery[]) {
+  return {
+    immediate: deliveries.filter((row) => row.delivery === '즉시').length,
+    briefing: deliveries.filter((row) => row.delivery === '아침 브리핑').length,
+    board: deliveries.filter((row) => row.delivery === '게시판').length,
+  }
+}
+
+
+const SOURCE_BY_TYPE: Record<string, NoticeSource> = {
+  'image/jpeg': '사진',
+  'image/png': '사진',
+  'application/pdf': 'PDF',
+}
+
+export function sourceOf(file: File): NoticeSource | null {
+  return SOURCE_BY_TYPE[file.type] ?? null
 }

@@ -70,7 +70,8 @@ export const api = {
   adminNotice: (noticeId: string) => request<AdminNotice>('GET', `/admin/notices/${encodeURIComponent(noticeId)}`),
   editNotice: (noticeId: string, patch: NoticePatch) =>
     request<Notice>('PATCH', `/admin/notices/${encodeURIComponent(noticeId)}`, patch),
-  inquiries: () => request<{ items: Inquiry[] }>('GET', '/admin/inquiries'),
+  inquiries: (state?: Inquiry['state']) =>
+    request<{ items: Inquiry[] }>('GET', state ? `/admin/inquiries?state=${encodeURIComponent(state)}` : '/admin/inquiries'),
   answerInquiry: (inquiryId: string, answer: string) =>
     request<Inquiry>('PUT', `/admin/inquiries/${encodeURIComponent(inquiryId)}/answer`, { answer }),
   publishNotice: (noticeId: string, revision: number) =>
