@@ -83,3 +83,5 @@ cd raspberry && python3 -m unittest discover -s tests -v    # gpiozero 가 없�
 ```
 
 실물 버튼을 누르는 시험과 실기기 시험은 사람이 확인해야 한다.
+
+휴대폰에서 눌러 보려면 `python3 remote_test.py`(시험용 웹 화면, 환경 변수는 위와 같음)를 실행한다. plug-A 에 컴퓨터가 꽂혀 있으면 `--safe-host <ssh 이름>`을 반드시 준다.
