@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
+import { AdminPage } from './admin/AdminPage'
 import { DemoPanel } from './demo/DemoPanel'
 import { Devices } from './resident/Devices'
 import { Interests } from './resident/Interests'
@@ -13,6 +14,7 @@ const router = createBrowserRouter([
   { path: '/notices/:noticeId', element: <NoticeDetail /> },
   { path: '/interests', element: <Interests /> },
   { path: '/devices', element: <Devices /> },
+  { path: '/admin', element: <AdminPage /> },
   { path: '/demo', element: <DemoPanel /> },
 ])
 
