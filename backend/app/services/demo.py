@@ -21,6 +21,20 @@ class DemoState:
         self, agent: AgentPort | None = None, rag: RagPort | None = None,
         monotonic_clock: Callable[[], float] = monotonic,
     ):
+        api_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
+        client = ClaudeClient(api_key) if api_key else None
+        self.agent = agent if agent is not None else ClaudeAgent(client) if client else FixtureAgent()
+        self.rag = rag if rag is not None else ClaudeRag(client) if client else FixtureRag()
+        self.evidence = EvidenceIndex()
+        self._monotonic_clock = monotonic_clock
+        self._load_seed()
+
+    def reset(self) -> None:
+        if self.devices.mode != "mock":
+            raise conflict("시연 초기화는 가짜 기기 모드에서만 가능합니다.")
+        self._load_seed()
+
+    def _load_seed(self) -> None:
         seed = load_dataset("seed")
         self.settings = seed["settings"]
         self.households = {item["id"]: item for item in seed["households"]}
@@ -28,15 +42,9 @@ class DemoState:
         self.notifications = seed["notifications"]
         self.chats = seed["chats"]
         self.inquiries = {item["id"]: item for item in seed["inquiries"]}
-        api_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
-        client = ClaudeClient(api_key) if api_key else None
-        self.agent = agent if agent is not None else ClaudeAgent(client) if client else FixtureAgent()
-        self.rag = rag if rag is not None else ClaudeRag(client) if client else FixtureRag()
-        self.evidence = EvidenceIndex()
         self.inquiry_contexts: dict[str, str | None] = {}
         self.inquiry_questions: dict[str, list[str]] = {}
         self.event_receipts: dict[str, dict] = {}
-        self._monotonic_clock = monotonic_clock
         self._ids: dict[str, int] = {}
         self._base_clock = as_kst(seed["clock"]["now"])
         self._base_wall = datetime.now(KST)
@@ -87,6 +95,8 @@ class DemoState:
         message: str,
         at: datetime,
         source_ids: list[str] | None = None,
+        *,
+        place: str | None = None,
     ) -> None:
         notification = {
             "id": self.new_id("AL"),
@@ -96,6 +106,7 @@ class DemoState:
             "at": stamp(at),
             "message": message,
             "shown": False,
+            "place": place,
         }
         if source_ids is not None:
             notification["sourceIds"] = source_ids
@@ -104,10 +115,23 @@ class DemoState:
     def notifications_for(self, household_id: str) -> list[dict]:
         notifications = []
         for item in self.notifications:
-            if item["household"] == household_id:
-                notifications.append(item.copy())
+            if item["household"] == household_id and not item.get("dismissed"):
+                place = item.get("place")
+                location = self.places.get(place)
+                notifications.append({**item, "place": place, "placeLabel": location["label"] if location else None})
                 item["shown"] = True
         return sorted(notifications, key=lambda item: item["at"], reverse=True)
+
+    def dismiss_notification(self, household_id: str, notification_id: str) -> None:
+        self.household(household_id)
+        if notification_id.startswith("briefing-"):
+            self.notices.dismiss_briefing(household_id, notification_id.removeprefix("briefing-"))
+            return
+        for item in self.notifications:
+            if item["household"] == household_id and item["id"] == notification_id:
+                item["dismissed"] = True
+                return
+        raise not_found("해당 세대에서 알림을 찾을 수 없습니다.")
 
     def clear_notifications(self, household_id: str) -> int:
         self.household(household_id)
@@ -175,7 +199,9 @@ class DemoState:
                 return inquiry["id"]
         return None
 
-    def queue_inquiry(self, household_id: str, notice_id: str | None, question: str, similar_id: str | None) -> str:
+    def queue_inquiry(
+        self, household_id: str, notice_id: str | None, question: str, similar_id: str | None, created_at: str,
+    ) -> str:
         inquiry_id = self.same_pending_inquiry(question, notice_id)
         if inquiry_id is None and similar_id in {item["id"] for item in self.pending_inquiries(notice_id)}:
             inquiry_id = similar_id
@@ -185,10 +211,12 @@ class DemoState:
                 inquiry_id = self.new_id("Q")
             self.inquiries[inquiry_id] = {
                 "id": inquiry_id, "question": question, "households": [], "count": 0,
-                "state": "답변 대기", "answer": None, "answeredAt": None,
+                "state": "답변 대기", "answer": None, "answeredAt": None, "createdAt": created_at,
             }
             self.inquiry_contexts[inquiry_id] = notice_id
         inquiry = self.inquiries[inquiry_id]
+        if inquiry.get("createdAt") and as_kst(created_at) < as_kst(inquiry["createdAt"]):
+            inquiry["createdAt"] = created_at
         if household_id not in inquiry["households"]:
             inquiry["households"].append(household_id)
             inquiry["count"] = len(inquiry["households"])

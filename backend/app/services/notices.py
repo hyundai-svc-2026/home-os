@@ -1,5 +1,5 @@
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING
 
@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 
 WEEKDAYS = "월화수목금토일"
 MatchKey = tuple[str, str, str]
+DELIVERY_KEYS = {"즉시": "immediate", "아침 브리핑": "briefing", "게시판": "board"}
 
 
 def date_label(value: datetime) -> str:
@@ -118,6 +119,13 @@ class NoticeService:
         return notice
 
     def edit(self, notice: Notice, changes: dict) -> dict:
+        draft = self.edited_fields(notice, changes)
+        if notice.publication and notice.publication["version"] == notice.revision:
+            notice.revision += 1
+        notice.draft = draft
+        return notice.view()
+
+    def edited_fields(self, notice: Notice, changes: dict) -> dict:
         if not changes:
             raise invalid("body", "수정할 필드를 하나 이상 입력해 주세요.")
         for key in ("title", "type", "topic", "target", "timetable", "actionNeeded", "deadline"):
@@ -125,10 +133,7 @@ class NoticeService:
                 raise invalid(key, "null을 사용할 수 없습니다.")
         draft = {**notice.draft, **changes}
         self.validate_schedule(draft, require_complete=False)
-        if notice.publication and notice.publication["version"] == notice.revision:
-            notice.revision += 1
-        notice.draft = draft
-        return notice.view()
+        return draft
 
     def validate_schedule(self, fields: dict, require_complete: bool) -> None:
         for entry in [fields, *fields["timetable"]]:
@@ -159,25 +164,53 @@ class NoticeService:
         for notice, revision in records:
             if notice.publication and notice.publication["version"] == revision:
                 continue
-            draft = notice.draft
-            drafts[notice.id] = deepcopy(draft)
-            if draft["actionNeeded"]:
-                continue
-            topic = draft["topic"]
-            for household in self.state.households.values():
-                if topic in household["mutedTopics"] or not matches_target(household, draft["target"]):
-                    continue
-                if draft["timetable"] and not any(matches_target(household, item) for item in draft["timetable"]):
-                    continue
-                for interest in household["interests"]:
-                    if interest["state"] == "활성" and interest["field"] == topic:
-                        key = (notice.id, interest["field"], interest["topic"])
-                        matches[key] = (
-                            {"fixtureId": notice.fixture_id, "title": draft["title"], "topic": topic,
-                             "type": draft["type"], "original": notice.original},
-                            {"field": interest["field"], "topic": interest["topic"]},
-                        )
+            drafts[notice.id] = deepcopy(notice.draft)
+            matches.update(self.delivery_candidates(notice))
         return drafts, matches
+
+    def delivery_candidates(self, notice: Notice) -> dict[MatchKey, tuple[dict, dict]]:
+        draft = notice.draft
+        if draft["actionNeeded"]:
+            return {}
+        topic = draft["topic"]
+        matches = {}
+        for household in self.state.households.values():
+            if topic in household["mutedTopics"] or not matches_target(household, draft["target"]):
+                continue
+            if draft["timetable"] and not any(matches_target(household, item) for item in draft["timetable"]):
+                continue
+            for interest in household["interests"]:
+                if interest["state"] == "활성" and interest["field"] == topic:
+                    key = (notice.id, interest["field"], interest["topic"])
+                    matches[key] = (
+                        {"fixtureId": notice.fixture_id, "title": draft["title"], "topic": topic,
+                         "type": draft["type"], "original": notice.original},
+                        {"field": interest["field"], "topic": interest["topic"]},
+                    )
+        return matches
+
+    def preview_draft(self, notice_id: str, revision: int, changes: dict) -> Notice:
+        notice = self.get(notice_id)
+        if notice.revision != revision:
+            raise conflict("최신 검토본만 미리 볼 수 있습니다.")
+        if not changes and notice.publication and notice.publication["version"] == revision:
+            return notice
+        draft = deepcopy(self.edited_fields(notice, changes) if changes else notice.draft)
+        self.validate_schedule(draft, require_complete=True)
+        return replace(notice, draft=draft, live=draft, publication=None)
+
+    def _decisions(self, notice: Notice, now: datetime, matches: dict) -> list[tuple[dict, bool]]:
+        return [self._judge(notice, household, now, matches) for household in self.state.households.values()]
+
+    @staticmethod
+    def _breakdown(decisions: list[tuple[dict, bool]]) -> dict:
+        counts = dict.fromkeys(DELIVERY_KEYS.values(), 0)
+        for judgment, _ in decisions:
+            counts[DELIVERY_KEYS[judgment["delivery"]]] += 1
+        return counts
+
+    def preview_counts(self, notice: Notice, now: datetime, matches: dict) -> dict:
+        return self._breakdown(self._decisions(notice, now, matches))
 
     def publish(self, requests: list[tuple[str, int]], now: datetime, drafts: dict, matches: dict) -> list[dict]:
         current_drafts, current_matches = self.plan_delivery(requests)
@@ -195,15 +228,10 @@ class NoticeService:
         common_changed = previous is not None and any(
             previous[key] != value for key, value in notice.live.items() if key not in {"target", "timetable"}
         )
-        decisions = [
-            self._judge(notice, household, now, matches)
-            for household in self.state.households.values()
-        ]
+        decisions = self._decisions(notice, now, matches)
         notice.judgments = {item["household"]: item for item, _ in decisions}
         notice.offers = {item["household"] for item, offer in decisions if offer}
         deliveries = []
-        breakdown = {"immediate": 0, "briefing": 0, "board": 0}
-        delivery_keys = {"즉시": "immediate", "아침 브리핑": "briefing", "게시판": "board"}
         for judgment, _ in decisions:
             household_id = judgment["household"]
             old = previous_judgments.get(household_id)
@@ -212,13 +240,12 @@ class NoticeService:
             elif old is not None and (old["isTarget"] or judgment["isTarget"]):
                 if common_changed or old["isTarget"] != judgment["isTarget"] or old["mySchedules"] != judgment["mySchedules"]:
                     self.state.notify(household_id, notice.id, "즉시", f'{notice.live["title"]} 공지가 변경되었습니다.', now)
-            breakdown[delivery_keys[judgment["delivery"]]] += 1
             deliveries.append({
                 key: judgment[key] for key in ("household", "isTarget", "category", "score", "delivery")
             })
         notice.publication = {
             "noticeId": notice.id, "version": revision, "publishedAt": stamp(now),
-            "deliveries": deliveries, "breakdown": breakdown,
+            "deliveries": deliveries, "breakdown": self._breakdown(decisions),
         }
         self.state.devices.notice_changed(notice, now)
         return notice.publication
@@ -345,6 +372,8 @@ class NoticeService:
         return result
 
     def add_interest(self, household: dict, field: str, topic: str, source: str, now: datetime) -> tuple[dict, bool]:
+        if field in household["mutedTopics"]:
+            household["mutedTopics"].remove(field)
         for item in household["interests"]:
             if item["field"] == field and item["topic"] == topic:
                 item["lastReactedAt"] = stamp(now)
@@ -356,9 +385,17 @@ class NoticeService:
             "strength": strength, "state": "활성", "lastReactedAt": stamp(now), "history": [],
         }
         household["interests"].append(interest)
-        if field in household["mutedTopics"]:
-            household["mutedTopics"].remove(field)
         return interest, True
+
+    def unmute_topic(self, household: dict, topic: str, now: datetime) -> bool:
+        if topic not in household["mutedTopics"]:
+            return False
+        self.add_interest(household, topic, topic, "계속 받기", now)
+        self.actions.difference_update(
+            (household["id"], notice.id, "관심 없음")
+            for notice in self.records.values() if notice.live and notice.live["topic"] == topic
+        )
+        return True
 
     def adjust_interest(self, household: dict, interest_id: str, action: str, notice_id: str, now: datetime) -> dict | None:
         item = next((item for item in household["interests"] if item["id"] == interest_id), None)
@@ -449,10 +486,17 @@ class NoticeService:
                 if item["offerFollow"] and notice.live["topic"] not in household["shownTopics"]:
                     household["shownTopics"].append(notice.live["topic"])
                 self._expose(household_id, item["noticeId"], now)
+            briefing = {**briefing, "id": f"briefing-{day.isoformat()}", "dismissed": briefing.get("dismissed", False)}
         for bucket in ("upcoming", "ongoing", "ended"):
             today[bucket].sort(key=lambda item: item["start"])
         return {"household": household_id, "asOf": stamp(now), "presence": household["presence"],
                 "notifications": notifications, "briefing": briefing, "today": today, "board": board}
+
+    def dismiss_briefing(self, household_id: str, day: str) -> None:
+        briefing = self._briefings.get((household_id, day))
+        if not briefing or not briefing["items"]:
+            raise not_found("해당 세대에서 알림을 찾을 수 없습니다.")
+        briefing["dismissed"] = True
 
     def place_alert(self, household: dict, place: str, now: datetime) -> None:
         household_id = household["id"]
@@ -485,4 +529,4 @@ class NoticeService:
                 if message not in messages:
                     messages.append(message)
         if source_ids:
-            self.state.notify(household_id, source_ids[0], "장소", " ".join(messages), now, source_ids)
+            self.state.notify(household_id, source_ids[0], "장소", " ".join(messages), now, source_ids, place=place)

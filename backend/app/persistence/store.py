@@ -149,8 +149,24 @@ def restore(state: "DemoState", data: dict, *, restore_clock: bool) -> None:
         return sorted(rows(table), key=lambda row: int(row["id"].split("-")[1]))
 
     state.notifications = [row["data"] for row in ordered("notifications")]
+    for item in state.notifications:
+        if item["kind"] == "장소" and "place" not in item:
+            sources = set(item.get("sourceIds") or [item["sourceId"]])
+            places = {
+                place for hh, place, source, day in state.notices.place_history
+                if hh == item["household"] and source in sources and day == item["at"][:10]
+            }
+            item["place"] = next(iter(places)) if len(places) == 1 else None
     state.chats = [row["data"] for row in ordered("chats")]
     state.inquiries = {row["id"]: row["data"]["inquiry"] for row in ordered("inquiries")}
+    first_questions = {}
+    for chat in state.chats:
+        created_at = chat.setdefault("createdAt", chat["at"])
+        inquiry_id = chat["inquiryId"]
+        if inquiry_id is not None:
+            first_questions[inquiry_id] = min(first_questions.get(inquiry_id, created_at), created_at, key=as_kst)
+    for inquiry_id, inquiry in state.inquiries.items():
+        inquiry.setdefault("createdAt", first_questions.get(inquiry_id))
     state.inquiry_contexts = {row["id"]: row["notice_id"] for row in rows("inquiries")}
     state.inquiry_questions = {row["id"]: row["data"]["questions"] for row in rows("inquiries")}
     state.devices.outage_checks = {tuple(item) for item in metadata["outage_checks"]}

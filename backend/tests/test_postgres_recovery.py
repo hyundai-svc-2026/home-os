@@ -123,6 +123,43 @@ class PostgresRecoveryTests(unittest.TestCase):
             self.clock(client, "2026-12-12T11:10:00+09:00")
             self.assertEqual(client.get(f"{RESIDENT}/proposals/{proposal_id}").json(), proposal)
 
+    def test_feedback_state_and_demo_reset_survive_restarts(self):
+        dashboard = f"{RESIDENT}/dashboard"
+        interests = "/households/103-1203/interests"
+        key = {"Idempotency-Key": "test-reset-trip"}
+        with self.session() as client:
+            self.upload(client, "N-001")
+            self.clock(client, "2026-12-09T08:10:00+09:00")
+            self.assertEqual(client.post(f"{RESIDENT}/chat", json={"question": "음식물 쓰레기 언제 버려요?"}).status_code, 201)
+            self.assertEqual(client.post(f"{RESIDENT}/chat", json={"question": "소독 비용은 얼마예요?", "noticeId": "N-001"}).status_code, 201)
+            self.assertEqual(client.delete("/households/103-1203/muted-topics/어린이 프로그램").status_code, 200)
+            initial = client.get(dashboard).json()
+            notification_id = initial["notifications"][0]["id"]
+            self.assertEqual(client.delete(f"{RESIDENT}/notifications/{notification_id}").status_code, 200)
+            self.assertEqual(client.delete(f'{RESIDENT}/notifications/{initial["briefing"]["id"]}').status_code, 200)
+            client.post("/vehicle-events", json=DEPART, headers=key)
+
+        with self.session() as client:
+            restored = client.get(dashboard).json()
+            self.assertNotIn(notification_id, [item["id"] for item in restored["notifications"]])
+            self.assertTrue(restored["briefing"]["dismissed"])
+            self.assertEqual(client.get(interests).json()["mutedTopics"], [])
+            self.assertEqual(client.get("/admin/inquiries/ai-answered").json()["count"], 1)
+            self.assertEqual(client.get("/admin/inquiries").json()["items"][0]["createdAt"], "2026-12-09T08:10:00+09:00")
+            reset = client.post("/demo/reset")
+            self.assertEqual(reset.json(), {"reset": True, "now": "2026-12-08T20:00:00+09:00"})
+
+        with self.session() as client:
+            reset_dashboard = client.get(dashboard).json()
+            self.assertEqual(reset_dashboard["notifications"], [])
+            self.assertEqual(reset_dashboard["board"], [])
+            self.assertEqual(reset_dashboard["briefing"]["items"], [])
+            self.assertFalse(reset_dashboard["briefing"]["dismissed"])
+            self.assertEqual(client.get(f"{RESIDENT}/chat").json()["items"], [])
+            self.assertEqual(client.get("/admin/inquiries").json()["items"], [])
+            self.assertEqual(client.get(interests).json()["mutedTopics"], ["어린이 프로그램"])
+            self.assertEqual(client.post("/vehicle-events", json=ARRIVE, headers=key).status_code, 200)
+
     def test_failed_commit_reports_failure_and_discards_uncommitted_changes(self):
         state = self.demo()
         store = PostgresStore(self.dsn)

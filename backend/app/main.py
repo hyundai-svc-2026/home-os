@@ -109,6 +109,7 @@ def create_app(demo: DemoState | None = None, store: PostgresStore | None = None
 
     app = FastAPI(title="Home OS API", lifespan=lifespan)
     app.state.demo = state
+    app.state.demo_generation = 0
     app.state.store = store
     app.state.demo_lock = lock
     app.state.inquiry_lock = asyncio.Lock()
