@@ -41,8 +41,3 @@ export function chatSuggestions(notice: ResidentNotice): string[] {
   if (notice.actionNeeded) items.push('무엇을 준비하나요')
   return items
 }
-
-export function withoutTitle(message: string, title: string | undefined): string {
-  const prefix = title ? `${title} · ` : ''
-  return prefix && message.startsWith(prefix) ? message.slice(prefix.length) : message
-}

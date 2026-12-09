@@ -28,7 +28,7 @@
   display: grid;
   gap: 12px;
   padding: 20px;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-tile);
   background: var(--surface);
 }
 
@@ -38,12 +38,12 @@
 
 .demo__hint {
   font-size: var(--step-0);
-  color: var(--ink-muted);
+  color: var(--text-secondary);
 }
 
 .demo button {
   padding: 10px 16px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
 }
@@ -55,8 +55,8 @@
 
 .demo .demo__primary {
   justify-self: start;
-  border-color: var(--navy);
-  background: var(--navy);
+  border-color: var(--text);
+  background: var(--text);
   color: #fff;
   font-weight: 700;
 }
@@ -83,7 +83,7 @@
 }
 
 .demo__step-scene {
-  color: var(--ink-muted);
+  color: var(--text-secondary);
   font-size: var(--step--1);
   align-self: center;
 }
@@ -99,15 +99,15 @@
   display: grid;
   gap: 4px;
   font-size: var(--step--1);
-  color: var(--ink-muted);
+  color: var(--text-secondary);
 }
 
 .demo__field input {
   padding: 9px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 10px;
   font: inherit;
-  color: var(--ink);
+  color: var(--text);
 }
 
 .demo__log {
@@ -117,7 +117,7 @@
 }
 
 .demo__log--error {
-  color: var(--orange);
+  color: var(--danger);
 }
 
 .demo__devices {

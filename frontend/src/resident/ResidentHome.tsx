@@ -1,217 +1,177 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { useCallback, useState, type FormEvent } from 'react'
+import { ArrowUp, CalendarDays, Lightbulb, MapPin, MessageCircle, Package, SunMedium, CarFront, CalendarCheck } from 'lucide-react'
+import { Link, useNavigate } from 'react-router'
 import { api } from '../api/client'
-import type { BriefingItem, Dashboard, NoticeAction, ResidentNotification, ScheduleItem } from '../api/types'
+import type { Dashboard, ResidentNotification } from '../api/types'
 import { HOUSEHOLD } from '../demo/scenario'
-import { entranceOf, placeLabel } from '../demo/seed'
-import { formatLongDate, formatTime, relativeDay, whenLabel } from '../lib/format'
-import { announceChange } from '../lib/refreshChannel'
+import { dayTag, formatLongDate, formatSlashDate, formatTime, relativeDay } from '../lib/format'
 import { usePolling } from '../lib/usePolling'
-import { actionFeedback, withoutTitle } from './labels'
-import { ProposalCard } from './ProposalCard'
-import { SectionTitle, Shell } from './Shell'
+import { DeviceOverview } from './DeviceOverview'
+import { AlertStack, BriefingAlert, HomeAlert } from './HomeAlerts'
+import { InfoRow, type InfoStatus } from './InfoRow'
+import { SectionHeader, HomeHeader, Shell } from './Shell'
+import { useResidentNotice } from './useResidentNotice'
 
-const BOARD_PREVIEW = 2
+const DISMISSED_KEY = 'home-os.dismissed'
+const KIND_ORDER: ResidentNotification['kind'][] = ['제안', '결과', '즉시', '장소']
+const DONG = HOUSEHOLD.split('-')[0]
+
+const FAVORITES = [
+  { label: '일괄소등 스위치', icon: Lightbulb },
+  { label: '기상모드', icon: SunMedium },
+  { label: '방문차량 등록', icon: CarFront },
+  { label: '커뮤니티 예약', icon: CalendarCheck },
+]
 
 function householdLabel(id: string) {
   const [dong, ho] = id.split('-')
   return `${dong}동 ${ho}호`
 }
 
-function NowItem({ item, data }: { item: ResidentNotification; data: Dashboard }) {
-  if (item.kind === '제안') return <ProposalCard proposalId={item.sourceId} at={item.at} now={data.asOf} />
-  const isNotice = data.board.some((entry) => entry.noticeId === item.sourceId)
-  const target = item.kind === '결과' ? `/proposals/${item.sourceId}` : isNotice ? `/notices/${item.sourceId}` : null
-  const body = (
-    <>
-      <p className="card__meta">
-        <span className="tag">{item.kind === '결과' ? '처리 결과' : '알림'}</span>
-        <time dateTime={item.at}>{whenLabel(item.at, data.asOf)}</time>
-      </p>
-      <p className="card__message">{item.message}</p>
-    </>
-  )
-  return target ? (
-    <Link to={target} className="card card--link">
-      {body}
-    </Link>
-  ) : (
-    <article className="card">{body}</article>
-  )
-}
-
-function usePlaceLabel(item: ResidentNotification, data: Dashboard): string | null {
-  const ids = item.sourceIds ?? [item.sourceId]
-  const first = ids[0]
-  const parcel = ids.some((id) => data.today.parcels.some((entry) => entry.id === id))
-  const [noticePlace, setNoticePlace] = useState<string | null>(null)
-  useEffect(() => {
-    if (parcel) return
-    let active = true
-    api.residentNotice(HOUSEHOLD, first).then(
-      (notice) => {
-        if (active) setNoticePlace(placeLabel(notice.place))
-      },
-      () => undefined,
-    )
-    return () => {
-      active = false
-    }
-  }, [parcel, first])
-  return parcel ? (entranceOf(HOUSEHOLD.split('-')[0])?.label ?? null) : noticePlace
-}
-
-function PlaceItem({ item, data }: { item: ResidentNotification; data: Dashboard }) {
-  const place = usePlaceLabel(item, data)
-  return (
-    <article className="card card--place">
-      <p className="card__meta">
-        <span className="tag tag--place">{place ?? '이 자리'}</span>
-        <time dateTime={item.at}>{whenLabel(item.at, data.asOf)}</time>
-      </p>
-      <p className="card__message">{item.message}</p>
-    </article>
-  )
-}
-
-function Alerts({ data }: { data: Dashboard }) {
-  const proposals = new Set(data.notifications.filter((item) => item.kind === '제안').map((item) => item.sourceId))
-  const now = data.notifications.filter((item) => item.kind !== '장소' && !(item.kind === '결과' && proposals.has(item.sourceId)))
-  const places = data.notifications.filter((item) => item.kind === '장소')
-  return (
-    <>
-      {now.length > 0 && (
-        <section className="section" aria-labelledby="now-title">
-          <SectionTitle id="now-title">지금 확인할 것</SectionTitle>
-          {now.map((item) => (
-            <NowItem key={item.id} item={item} data={data} />
-          ))}
-        </section>
-      )}
-      {places.length > 0 && (
-        <section className="section" aria-labelledby="place-title">
-          <SectionTitle id="place-title">지금 이 자리에서</SectionTitle>
-          {places.map((item) => (
-            <PlaceItem key={item.id} item={item} data={data} />
-          ))}
-          <p className="section__note">카드키를 찍거나 차가 들어오는 순간에만 알아요. 출입 기록은 따로 남기지 않아요.</p>
-        </section>
-      )}
-    </>
-  )
-}
-
-function BriefingCard({ item, data }: { item: BriefingItem; data: Dashboard }) {
-  const board = data.board.find((entry) => entry.noticeId === item.noticeId)
-  const [feedback, setFeedback] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  const act = async (action: NoticeAction) => {
-    setBusy(true)
-    try {
-      setFeedback(actionFeedback(await api.noticeAction(HOUSEHOLD, item.noticeId, action)))
-      announceChange()
-    } catch (reason) {
-      setFeedback(reason instanceof Error ? reason.message : String(reason))
-    } finally {
-      setBusy(false)
-    }
+function readDismissed(): string[] {
+  try {
+    const stored: unknown = JSON.parse(sessionStorage.getItem(DISMISSED_KEY) ?? '[]')
+    return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
   }
+}
 
-  if (!item.offerFollow) {
-    return (
-      <Link to={`/notices/${item.noticeId}/chat`} className="card card--link">
-        <div className="card__head">
-          <p className="card__title">{board?.title ?? item.message}</p>
-          {board && <span className="tag">{board.category}</span>}
-        </div>
-        <p className="card__body">{withoutTitle(item.message, board?.title)}</p>
-        <p className="card__sub">눌러서 자세히 보기 · 궁금한 점 묻기</p>
-      </Link>
-    )
+function useDismissed() {
+  const [dismissed, setDismissed] = useState<string[]>(readDismissed)
+  const dismiss = (ids: string[]) => {
+    const next = [...new Set([...dismissed, ...ids])]
+    sessionStorage.setItem(DISMISSED_KEY, JSON.stringify(next))
+    setDismissed(next)
   }
+  return { dismissed, dismiss }
+}
 
+function visibleNotifications(data: Dashboard, dismissed: string[]): ResidentNotification[] {
+  const seen = new Set<string>()
+  const ordered = [...data.notifications].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
+  return ordered.filter((item) => {
+    if (dismissed.includes(item.id)) return false
+    const key = item.kind === '제안' || item.kind === '결과' ? `proposal-${item.sourceId}` : item.id
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+function BriefingRow({ noticeId, offerFollow, title, now }: { noticeId: string; offerFollow: boolean; title: string; now: string }) {
+  const { notice } = useResidentNotice(noticeId)
+  const mine = notice?.judgment.mySchedule
+  const when = mine?.start ?? notice?.start ?? null
   return (
-    <article className="card">
-      <Link to={`/notices/${item.noticeId}`} className="card__title card__title--link">
-        {board?.title ?? item.message}
+    <li>
+      <Link to={offerFollow ? `/notices/${noticeId}` : `/notices/${noticeId}/chat`} className="briefing__row">
+        <span className="briefing__when">{when ? dayTag(when, now) : ''}</span>
+        <span className="briefing__title">{title}</span>
+        {offerFollow ? (
+          <span className="briefing__meta">처음 보는 소식</span>
+        ) : (
+          mine && (
+            <span className="briefing__meta briefing__meta--mine">
+              {DONG}동 {formatTime(mine.start)}–{formatTime(mine.end)}
+            </span>
+          )
+        )}
       </Link>
-      <p className="card__sub">{withoutTitle(item.message, board?.title)}</p>
-      {feedback ? (
-        <p className="card__done" role="status">
-          {feedback}
-        </p>
-      ) : (
-        <div className="button-row">
-          <button type="button" className="button" disabled={busy} onClick={() => act('계속 받기')}>
-            이런 소식 더 받기
-          </button>
-          <button type="button" className="button" disabled={busy} onClick={() => act('관심 없음')}>
-            관심 없음
-          </button>
-        </div>
-      )}
-    </article>
+    </li>
   )
 }
 
-function Briefing({ data }: { data: Dashboard }) {
-  const { briefing } = data
-  if (!briefing || briefing.items.length === 0) return null
+function BriefingHero({ data }: { data: Dashboard }) {
+  const items = data.briefing?.items ?? []
+  if (items.length === 0) return null
   return (
-    <section className="section" aria-labelledby="briefing-title">
-      <SectionTitle id="briefing-title">
-        아침 브리핑 · 오늘 {briefing.items.length}건 <span className="section-title__meta">{formatTime(briefing.at)}</span>
-      </SectionTitle>
-      {briefing.items.map((item) => (
-        <BriefingCard key={item.noticeId} item={item} data={data} />
-      ))}
+    <section className="briefing" aria-labelledby="briefing-title">
+      <p className="briefing__label">아침 브리핑</p>
+      <h2 id="briefing-title" className="briefing__headline">
+        오늘 우리 집 소식 {items.length}건
+      </h2>
+      <ul className="briefing__rows">
+        {items.map((item) => (
+          <BriefingRow
+            key={item.noticeId}
+            noticeId={item.noticeId}
+            offerFollow={item.offerFollow}
+            title={data.board.find((entry) => entry.noticeId === item.noticeId)?.title ?? item.message}
+            now={data.asOf}
+          />
+        ))}
+      </ul>
     </section>
   )
 }
 
-function scheduleTag(item: ScheduleItem, ongoing: boolean, now: string) {
-  if (!item.start) return ongoing ? '진행 중' : '예정'
-  if (ongoing) return item.end ? `진행 중 · ${formatTime(item.end)}까지` : '진행 중'
-  return `예정 · ${relativeDay(item.start, now)} ${formatTime(item.start)}`
+function AskBar() {
+  const navigate = useNavigate()
+  const [text, setText] = useState('')
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const question = text.trim()
+    navigate(question ? `/assistant?q=${encodeURIComponent(question)}` : '/assistant')
+  }
+  return (
+    <form className="ask-bar" onSubmit={submit}>
+      <MessageCircle size={18} strokeWidth={1.8} aria-hidden="true" className="ask-bar__icon" />
+      <label htmlFor="home-ask" className="visually-hidden">
+        AI 비서에게 묻기
+      </label>
+      <input id="home-ask" className="ask-bar__input" value={text} onChange={(event) => setText(event.target.value)} placeholder="단지 생활, 궁금한 걸 물어보세요" />
+      <button type="submit" className="send-button" aria-label="보내기">
+        <ArrowUp size={20} strokeWidth={2.2} aria-hidden="true" />
+      </button>
+    </form>
+  )
 }
 
-type TodayRow = { key: string; label: string; tag: string; to: string | null }
+type TodayItem = { key: string; title: string; meta: string; status: InfoStatus; icon: typeof CalendarDays; to: string | null }
 
-function Today({ data }: { data: Dashboard }) {
+function todayItems(data: Dashboard): TodayItem[] {
   const { today, asOf } = data
-  const rows: TodayRow[] = [
+  return [
     ...today.ongoing.map((item) => ({
       key: `on-${item.noticeId}-${item.start}`,
-      label: item.title,
-      tag: scheduleTag(item, true, asOf),
+      title: item.title,
+      meta: item.end ? `${relativeDay(item.end, asOf)} ${formatTime(item.end)}까지` : '진행 중',
+      status: '진행 중' as const,
+      icon: MapPin,
       to: `/notices/${item.noticeId}`,
     })),
     ...today.parcels
       .filter((parcel) => !parcel.pickedUp)
-      .map((parcel) => ({ key: parcel.id, label: `경비실 보관 택배 ${parcel.count}건`, tag: `보관 중 · ${formatTime(parcel.storedAt)}`, to: null })),
+      .map((parcel) => ({
+        key: parcel.id,
+        title: `경비실 보관 택배 ${parcel.count}건`,
+        meta: `${relativeDay(parcel.storedAt, asOf)} ${formatTime(parcel.storedAt)} 도착`,
+        status: '보관 중' as const,
+        icon: Package,
+        to: null,
+      })),
     ...today.upcoming.map((item) => ({
       key: `up-${item.noticeId}-${item.start}`,
-      label: item.title,
-      tag: scheduleTag(item, false, asOf),
+      title: item.title,
+      meta: item.start ? `${DONG}동 ${relativeDay(item.start, asOf)} ${formatTime(item.start)}${item.end ? `–${formatTime(item.end)}` : ''}` : '예정',
+      status: '예정' as const,
+      icon: CalendarDays,
       to: `/notices/${item.noticeId}`,
     })),
   ]
-  if (rows.length === 0) return null
+}
+
+function Today({ data }: { data: Dashboard }) {
+  const items = todayItems(data)
+  if (items.length === 0) return null
   return (
     <section className="section" aria-labelledby="today-title">
-      <SectionTitle id="today-title">오늘 우리 집</SectionTitle>
-      <ul className="card rows">
-        {rows.map((row) => (
-          <li key={row.key} className="rows__item">
-            {row.to ? (
-              <Link to={row.to} className="rows__name rows__link">
-                {row.label}
-              </Link>
-            ) : (
-              <span className="rows__name">{row.label}</span>
-            )}
-            <span className="tag">{row.tag}</span>
+      <SectionHeader id="today-title">오늘 우리 집</SectionHeader>
+      <ul className="info-list">
+        {items.map(({ key, ...item }) => (
+          <li key={key}>
+            <InfoRow {...item} />
           </li>
         ))}
       </ul>
@@ -219,33 +179,77 @@ function Today({ data }: { data: Dashboard }) {
   )
 }
 
-function Board({ data }: { data: Dashboard }) {
-  const [open, setOpen] = useState(false)
-  const { board } = data
-  const shown = open ? board : board.slice(0, BOARD_PREVIEW)
+function Bills() {
   return (
-    <section className="section" aria-labelledby="board-title">
-      <SectionTitle id="board-title">게시판 · {board.length}건</SectionTitle>
-      {board.length === 0 ? (
-        <p className="empty">아직 올라온 공지가 없습니다.</p>
-      ) : (
-        <ul className="card rows">
-          {shown.map((item) => (
-            <li key={item.noticeId} className="rows__item">
-              <Link to={`/notices/${item.noticeId}`} className="rows__name rows__link">
-                {item.title}
-              </Link>
-            </li>
-          ))}
-          {board.length > BOARD_PREVIEW && (
-            <li className="rows__item">
-              <button type="button" className="rows__more" aria-expanded={open} onClick={() => setOpen(!open)}>
-                {open ? '접기' : `전체 보기 (${board.length})`}
-              </button>
-            </li>
-          )}
-        </ul>
-      )}
+    <section className="section" aria-labelledby="bills-title">
+      <SectionHeader id="bills-title" aside={<span className="section-header__link">편집</span>}>
+        최신정보
+      </SectionHeader>
+      <div className="card bills">
+        <p className="card__meta">관리비</p>
+        <dl className="bills__months">
+          <div>
+            <dt>10월</dt>
+            <dd className="bills__past">230,500원</dd>
+          </div>
+          <div>
+            <dt>11월</dt>
+            <dd className="bills__now">210,500원</dd>
+          </div>
+        </dl>
+        <p className="bills__change">▼ 20,000원 줄었어요</p>
+      </div>
+    </section>
+  )
+}
+
+function Favorites() {
+  return (
+    <section className="section" aria-labelledby="favorites-title">
+      <SectionHeader id="favorites-title">즐겨찾기</SectionHeader>
+      <ul className="favorites">
+        {FAVORITES.map(({ label, icon: Icon }) => (
+          <li key={label} className="favorites__item">
+            <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
+            {label}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function BoardRest({ data }: { data: Dashboard }) {
+  const rest = data.board.filter((item) => item.delivery === '게시판')
+  if (rest.length === 0) return null
+  return (
+    <section className="section" aria-labelledby="board-rest-title">
+      <h2 id="board-rest-title" className="visually-hidden">
+        게시판에만 있는 공지
+      </h2>
+      <ul className="card board-list">
+        {rest.map((item) => (
+          <li key={item.noticeId}>
+            <Link to={`/notices/${item.noticeId}`} className="board-list__row">
+              <span className="board-list__date">{formatSlashDate(item.publishedAt)}</span>
+              <span className="board-list__title">{item.title}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p className="note">나머지 {rest.length}건은 알림 없이 게시판에만 있어요</p>
+    </section>
+  )
+}
+
+function DevicesNow() {
+  const load = useCallback(() => api.devices(HOUSEHOLD), [])
+  const { data } = usePolling(load, 5000)
+  if (!data) return null
+  return (
+    <section className="section" aria-labelledby="home-devices-title">
+      <SectionHeader id="home-devices-title">우리 집 기기</SectionHeader>
+      <DeviceOverview devices={data.items} />
     </section>
   )
 }
@@ -253,24 +257,46 @@ function Board({ data }: { data: Dashboard }) {
 export function ResidentHome() {
   const load = useCallback(() => api.dashboard(HOUSEHOLD), [])
   const { data, error } = usePolling(load)
+  const { dismissed, dismiss } = useDismissed()
+
+  const header = <HomeHeader date={data ? formatLongDate(data.asOf) : ''} household={householdLabel(HOUSEHOLD)} />
+  if (!data) {
+    return (
+      <Shell header={header}>
+        {error && (
+          <p role="alert" className="error">
+            서버에 연결하지 못했어요. 백엔드가 실행 중인지 확인하세요. ({error.message})
+          </p>
+        )}
+      </Shell>
+    )
+  }
+
+  const notifications = visibleNotifications(data, dismissed)
+  const briefingKey = data.briefing ? `briefing-${data.briefing.date}` : null
+  const showBriefingAlert = notifications.length > 0 && briefingKey !== null && (data.briefing?.items.length ?? 0) > 0 && !dismissed.includes(briefingKey)
+  const alerts = notifications.map((item) => ({ key: item.id, node: <HomeAlert item={item} data={data} onClose={() => dismiss([item.id])} /> }))
+  if (showBriefingAlert) alerts.push({ key: briefingKey, node: <BriefingAlert data={data} onClose={() => dismiss([briefingKey])} /> })
+  const hasPlace = notifications.some((item) => item.kind === '장소')
+  const hasProposal = notifications.some((item) => item.kind === '제안' || item.kind === '결과')
 
   return (
-    <Shell
-      title="알림"
-      subtitle={`${householdLabel(HOUSEHOLD)}${data ? ` · ${formatLongDate(data.asOf)}` : ''}`}
-      aside={data && <p className={`presence presence--${data.presence.state === '외출 중' ? 'out' : 'home'}`}>{data.presence.state}</p>}
-    >
-      {error && (
-        <p role="alert" className="error">
-          서버에 연결하지 못했습니다. 백엔드가 실행 중인지 확인하세요. ({error.message})
-        </p>
-      )}
-      {data && (
+    <Shell header={header}>
+      {alerts.length > 0 ? (
         <>
-          <Alerts data={data} />
-          <Briefing data={data} />
+          <AlertStack alerts={alerts} onClear={() => dismiss(alerts.map((alert) => alert.key))} />
+          {hasPlace && <p className="note">출입 기록은 알림 판단에만 쓰고 저장하지 않아요</p>}
+          {hasProposal && <DevicesNow />}
           <Today data={data} />
-          <Board data={data} />
+        </>
+      ) : (
+        <>
+          <BriefingHero data={data} />
+          <AskBar />
+          <Today data={data} />
+          <Bills />
+          <Favorites />
+          <BoardRest data={data} />
         </>
       )}
     </Shell>

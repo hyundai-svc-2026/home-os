@@ -1,39 +1,57 @@
-@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
+@import '@fontsource-variable/noto-sans-kr';
 
 :root {
-  --navy: #13263b;
-  --green: #0f6b55;
-  --green-soft: #dcefe8;
-  --orange: #b4561e;
-  --orange-soft: #f6e4d7;
-  --paper: #f3f2ee;
+  --bg: #f3f4f7;
   --surface: #ffffff;
-  --line: #dcd9d0;
-  --ink: #13263b;
-  --ink-muted: #5b6573;
+  --text: #121417;
+  --text-secondary: #6b7280;
+  --text-tertiary: #a0a6b1;
+  --neutral-soft: #eef0f3;
+  --border: #e6e8ec;
+  --blue: #4f6bff;
+  --blue-soft: #e8ecff;
+  --green: #1f9d63;
+  --green-soft: #e2f6eb;
+  --purple: #7b5cff;
+  --purple-soft: #efeaff;
+  --danger: #d6453d;
 
-  --radius-card: 10px;
-  --radius-button: 8px;
-  --radius-tag: 4px;
-  --radius-chip: 999px;
-  --border: 1.5px;
+  --glow-proposal: #7c9bff;
+  --glow-done: #5cd39a;
+  --glow-time: #ffa37a;
+  --glow-place: #6cc6f2;
+
+  --shadow-card: 0 10px 28px rgb(18 20 36 / 7%);
+  --shadow-glass: 0 12px 32px rgb(18 20 36 / 10%);
+  --shadow-float: 0 4px 6px rgb(0 0 0 / 16%);
+
+  --radius-alert: 22px;
+  --radius-card: 20px;
+  --radius-tile: 14px;
+  --radius-tile-small: 9px;
+  --radius-pill: 999px;
+
+  --phone: 393px;
+  --gutter: 16px;
   --touch: 44px;
-  --tabbar: 56px;
-  --phone: 390px;
-  --gutter: 20px;
+  --tabbar-space: 112px;
 
-  --step--2: 0.75rem;
-  --step--1: 0.8125rem;
-  --step-0: 0.875rem;
-  --step-1: 0.9375rem;
-  --step-2: 1rem;
-  --step-3: 1.25rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1rem;
+  --text-section: 1.0625rem;
+  --text-title: 1.375rem;
+  --text-display: 1.625rem;
+  --text-page: 1.75rem;
 
-  font-family: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
+  font-family: 'Noto Sans KR Variable', 'Noto Sans KR', system-ui, sans-serif;
   font-size: 16px;
-  line-height: 1.5;
-  color: var(--ink);
-  background: var(--paper);
+  line-height: 1.45;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  background: var(--bg);
   word-break: keep-all;
   -webkit-font-smoothing: antialiased;
 }
@@ -50,25 +68,48 @@ body {
 
 h1,
 h2,
+h3,
 p,
-ul {
+ul,
+ol {
   margin: 0;
 }
 
-ul {
+ul,
+ol {
   padding: 0;
   list-style: none;
 }
 
-button {
+button,
+input,
+textarea,
+select {
   font: inherit;
+  letter-spacing: inherit;
   color: inherit;
+}
+
+button {
   cursor: pointer;
 }
 
+button:disabled {
+  cursor: default;
+}
+
 :focus-visible {
-  outline: 3px solid var(--green);
+  outline: 3px solid var(--blue);
   outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

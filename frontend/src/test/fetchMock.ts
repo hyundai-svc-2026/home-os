@@ -1,8 +1,8 @@
 import { vi } from 'vitest'
 
-type Route = { method: string; path: string; status?: number; body: unknown }
-
 export type RecordedCall = { method: string; path: string; body: BodyInit | null | undefined }
+
+type Route = { method: string; path: string; status?: number; body: unknown; respond?: (calls: RecordedCall[]) => unknown | Promise<unknown> }
 
 export function mockApi(routes: Route[]) {
   const calls: RecordedCall[] = []
@@ -14,7 +14,7 @@ export function mockApi(routes: Route[]) {
     calls.push({ method, path, body: init?.body })
     const route = routes.find((candidate) => candidate.method === method && candidate.path === path)
     if (!route) return new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: `no route ${method} ${path}` } }), { status: 404 })
-    return new Response(JSON.stringify(route.body), { status: route.status ?? 200 })
+    return new Response(JSON.stringify(route.respond ? await route.respond(calls) : route.body), { status: route.status ?? 200 })
   })
   vi.stubGlobal('fetch', fetchMock)
   return calls

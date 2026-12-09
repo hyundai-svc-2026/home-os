@@ -4,41 +4,38 @@ import { api } from '../api/client'
 import type { NoticeAction, ResidentNotice } from '../api/types'
 import { HOUSEHOLD } from '../demo/scenario'
 import { placeLabel } from '../demo/seed'
-import { formatDate, formatTime } from '../lib/format'
+import { formatSpokenDateTime } from '../lib/format'
 import { announceChange } from '../lib/refreshChannel'
-import { actionFeedback, deliveryLabel, withoutTitle } from './labels'
-import { SectionTitle, Shell } from './Shell'
+import { actionFeedback } from './labels'
+import { reasonRows } from './reasonText'
+import { Shell } from './Shell'
 import { useResidentNotice } from './useResidentNotice'
 
 function infoLine(notice: ResidentNotice): string {
   const parts = [
-    notice.start ? `${formatDate(notice.start)} ${formatTime(notice.start)}` : null,
+    notice.start ? formatSpokenDateTime(notice.start) : null,
     placeLabel(notice.place),
     notice.deadline.note,
   ]
-  return parts.filter(Boolean).join(' · ')
+  return parts.filter(Boolean).join(', ')
 }
 
 function Original({ notice }: { notice: ResidentNotice }) {
   return (
-    <section className="section" aria-labelledby="original-title">
-      <SectionTitle id="original-title">원문</SectionTitle>
-      <div className="card">
-        <span className="tag">{notice.source}</span>
-        {notice.originalUrl && notice.source === '사진' && (
-          <a href={api.noticeOriginalUrl(notice.id)} target="_blank" rel="noreferrer" className="original__image">
-            <img src={api.noticeOriginalUrl(notice.id)} alt={`${notice.title} 공고 사진`} />
-            <span className="card__sub">눌러서 크게 보기</span>
-          </a>
-        )}
-        {notice.originalUrl && notice.source === 'PDF' && (
-          <a className="button button--block" href={api.noticeOriginalUrl(notice.id)} target="_blank" rel="noreferrer">
-            PDF 원본 열기
-          </a>
-        )}
-        <p className="card__body">{notice.original}</p>
-      </div>
-    </section>
+    <details className="card original">
+      <summary className="original__summary">공지 원문 보기 · {notice.source}</summary>
+      {notice.originalUrl && notice.source === '사진' && (
+        <a href={api.noticeOriginalUrl(notice.id)} target="_blank" rel="noreferrer" className="original__image">
+          <img src={api.noticeOriginalUrl(notice.id)} alt={`${notice.title} 공고 사진`} />
+        </a>
+      )}
+      {notice.originalUrl && notice.source === 'PDF' && (
+        <a className="text-button text-button--blue" href={api.noticeOriginalUrl(notice.id)} target="_blank" rel="noreferrer">
+          PDF 원본 열기
+        </a>
+      )}
+      <p className="original__text">{notice.original}</p>
+    </details>
   )
 }
 
@@ -72,7 +69,7 @@ export function NoticeDetail() {
   const can = (action: NoticeAction) => notice?.actions.includes(action) ?? false
 
   return (
-    <Shell title="공지" back="/">
+    <Shell title="왜 이 알림이 왔나요?" back="/">
       {error && (
         <p role="alert" className="error">
           {error}
@@ -80,64 +77,56 @@ export function NoticeDetail() {
       )}
       {notice && (
         <>
-          <section className="card">
-            <span className="tag">
-              {notice.judgment.category} · {deliveryLabel(notice.judgment.delivery)}
-            </span>
-            <p className="card__title card__title--large">{notice.title}</p>
-            {infoLine(notice) && <p className="card__body">{infoLine(notice)}</p>}
-            <p className="card__sub">{withoutTitle(notice.judgment.message, notice.title)}</p>
-            {notice.judgment.mySchedules.length > 1 && (
-              <ul className="card__list">
-                {notice.judgment.mySchedules.map((item) => (
-                  <li key={item.start}>
-                    {formatDate(item.start)} {formatTime(item.start)}–{formatTime(item.end)}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {can('신청') && (
-              <button type="button" className="button button--primary button--block" disabled={busy || done.신청 !== undefined} onClick={() => act('신청')}>
-                바로 신청
+          <section className="card notice-head">
+            <p className="card__meta card__meta--quiet">관리사무소 공지</p>
+            <h2 className="notice-head__title">{notice.title}</h2>
+            {infoLine(notice) && <p className="card__meta">{infoLine(notice)}</p>}
+          </section>
+
+          <section className="card reasons" aria-labelledby="reasons-title">
+            <h3 id="reasons-title" className="card__title">
+              이래서 알려드렸어요
+            </h3>
+            <dl className="reasons__rows">
+              {reasonRows(notice).map((row) => (
+                <div key={row.label} className={`reasons__row${row.highlight ? ' reasons__row--highlight' : ''}`}>
+                  <dt>{row.label}</dt>
+                  <dd>{row.text}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          <div className="button-row button-row--wide">
+            {can('관심 없음') && (
+              <button type="button" className="button button--secondary" disabled={busy || done['관심 없음'] !== undefined} onClick={() => act('관심 없음')}>
+                관심 없음
               </button>
             )}
-            {feedback.map((text) => (
-              <p key={text} className="card__done" role="status">
-                {text}
-              </p>
-            ))}
-          </section>
-
-          <section className="section" aria-labelledby="reasons-title">
-            <SectionTitle id="reasons-title">왜 이 알림이 왔나요</SectionTitle>
-            <ol className="card rows">
-              {notice.judgment.steps.map((step) => (
-                <li key={step.step} className="rows__item rows__item--top">
-                  <span className="rows__name">
-                    {step.step} {step.name}
-                  </span>
-                  <span className="rows__value">{step.result}</span>
-                </li>
-              ))}
-            </ol>
-            <div className="button-row">
-              {can('계속 받기') && (
-                <button type="button" className="button" disabled={busy || done['계속 받기'] !== undefined} onClick={() => act('계속 받기')}>
-                  이런 소식 더 받기
-                </button>
-              )}
-              {can('관심 없음') && (
-                <button type="button" className="button" disabled={busy || done['관심 없음'] !== undefined} onClick={() => act('관심 없음')}>
-                  관심 없음
-                </button>
-              )}
-            </div>
-          </section>
-
-          <Link to={`/notices/${notice.id}/chat`} className="button button--block">
-            이 공지에 대해 묻기
-          </Link>
-
+            {can('계속 받기') && (
+              <button type="button" className="button button--secondary" disabled={busy || done['계속 받기'] !== undefined} onClick={() => act('계속 받기')}>
+                더 받기
+              </button>
+            )}
+            {can('신청') ? (
+              <button type="button" className="button button--primary" disabled={busy || done.신청 !== undefined} onClick={() => act('신청')}>
+                바로 신청
+              </button>
+            ) : (
+              <Link to={`/notices/${notice.id}/chat`} className="button button--primary">
+                이 공지 물어보기
+              </Link>
+            )}
+          </div>
+          {feedback.map((text) => (
+            <p key={text} className="done" role="status">
+              {text}
+            </p>
+          ))}
+          <p className="note note--left">
+            우리 집이 대상인 공지 중 관심 주제에 맞는 것만 보내요. 마감이 빠른 소식은 바로, 나머지는 아침 브리핑으로 모아서 보내요. 그만 받기로 한 주제는
+            보내지 않아요.
+          </p>
           <Original notice={notice} />
         </>
       )}
