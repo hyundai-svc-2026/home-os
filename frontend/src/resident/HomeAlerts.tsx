@@ -4,7 +4,6 @@ import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { Dashboard, ResidentNotification } from '../api/types'
 import { HOUSEHOLD } from '../demo/scenario'
-import { entranceOf, placeLabel } from '../demo/seed'
 import { announceChange } from '../lib/refreshChannel'
 import { AlertCard } from './AlertCard'
 import { splitPlaceMessage } from './alertText'
@@ -62,14 +61,17 @@ function NoticeAlert({ item, onClose }: { item: ResidentNotification; onClose: C
   )
 }
 
+function placeHeading(item: ResidentNotification) {
+  return item.placeLabel ? `${item.placeLabel}에서 알려드려요` : '지금 이 자리에서 알려드려요'
+}
+
 function PlaceNoticeAlert({ item, onClose }: { item: ResidentNotification; onClose: Close }) {
   const { notice } = useResidentNotice(item.sourceIds?.[0] ?? item.sourceId)
-  const place = notice ? placeLabel(notice.place) : null
   const { title, sub } = splitPlaceMessage(item.message)
   const alternative = notice?.alternative && !item.message.includes(notice.alternative) ? notice.alternative : null
   const detail = sub ?? alternative
   return (
-    <AlertCard tone="place" icon={MapPin} label={place ? `${place}에서 알려드려요` : '지금 이 자리에서 알려드려요'} title={title} onClose={onClose}>
+    <AlertCard tone="place" icon={MapPin} label={placeHeading(item)} title={title} onClose={onClose}>
       {detail && <p className="alert__sub">{detail}</p>}
     </AlertCard>
   )
@@ -82,10 +84,9 @@ function isParcel(item: ResidentNotification, data: Dashboard) {
 
 function PlaceAlert({ item, data, onClose }: { item: ResidentNotification; data: Dashboard; onClose: Close }) {
   if (!isParcel(item, data)) return <PlaceNoticeAlert item={item} onClose={onClose} />
-  const entrance = entranceOf(HOUSEHOLD.split('-')[0])?.label
   const { title, sub } = splitPlaceMessage(item.message)
   return (
-    <AlertCard tone="place" icon={Package} label={entrance ? `${entrance}에서 알려드려요` : '지금 이 자리에서 알려드려요'} title={title} onClose={onClose}>
+    <AlertCard tone="place" icon={Package} label={placeHeading(item)} title={title} onClose={onClose}>
       <p className="alert__sub">{sub ?? '경비실에 보관 중이에요'}</p>
     </AlertCard>
   )
