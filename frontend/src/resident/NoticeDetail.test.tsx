@@ -35,10 +35,14 @@ describe('NoticeDetail', () => {
 
     expect(await screen.findByRole('heading', { name: '어린이 겨울 과학 교실' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '왜 이 알림이 왔나요?' })).toBeInTheDocument()
-    expect(screen.getByText('12월 20일 (일) 14:00, 선착순 20명')).toBeInTheDocument()
+    expect(screen.getByText('12월 20일 일요일 오후 2시, 선착순 20명')).toBeInTheDocument()
     const reasons = screen.getByRole('region', { name: '이래서 알려드렸어요' })
     expect(within(reasons).getAllByRole('term').map((term) => term.textContent)).toEqual(['대상', '관심', '시점'])
-    expect(within(reasons).getByText('0.8 · 즉시 알림 · 선착순 20명')).toBeInTheDocument()
+    expect(within(reasons).getAllByRole('definition').map((text) => text.textContent)).toEqual([
+      '전체 세대라 우리 집도 포함돼요',
+      '아이 프로그램 소식을 받고 계세요',
+      '선착순이라 아침 브리핑까지 기다리지 않고 바로 보냈어요',
+    ])
     expect(screen.getByRole('button', { name: '관심 없음' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '바로 신청' })).toBeInTheDocument()
     expect(calls.some((call) => call.method === 'POST' && JSON.parse(String(call.body)).action === '열람')).toBe(true)

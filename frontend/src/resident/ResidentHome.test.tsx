@@ -22,8 +22,8 @@ const busy: Dashboard = {
   ...calmDashboard,
   asOf: '2026-12-09T19:05:30+09:00',
   notifications: [
-    notification('AL-012', '장소', 'PC-001', '2026-12-09T19:05:02+09:00', '경비실에 택배가 보관되어 있습니다.'),
-    notification('AL-011', '장소', 'N-008', '2026-12-09T19:00:02+09:00', '오늘 지하 2층 C구역은 주차할 수 없습니다.'),
+    notification('AL-012', '장소', 'PC-001', '2026-12-09T19:05:02+09:00', '경비실에 택배가 보관되어 있습니다. 올라가기 전에 들르세요.'),
+    notification('AL-011', '장소', 'N-008', '2026-12-09T19:00:02+09:00', '오늘 지하 2층 C구역은 주차할 수 없습니다. B구역을 이용하세요.'),
   ],
   today: {
     ...calmDashboard.today,
@@ -87,7 +87,10 @@ describe('ResidentHome', () => {
     await userEvent.click(screen.getByRole('button', { name: /알림 3개 펼쳐 보기/ }))
 
     expect(await screen.findByText('주차장 입구에서 알려드려요')).toBeInTheDocument()
-    expect(screen.getByText('B구역을 이용하세요.')).toBeInTheDocument()
+    expect(screen.getByText('오늘 지하 2층 C구역은 주차할 수 없어요')).toBeInTheDocument()
+    expect(screen.getByText('B구역을 이용하세요')).toBeInTheDocument()
+    expect(screen.getByText('경비실에 택배가 보관되어 있어요')).toBeInTheDocument()
+    expect(screen.getByText('올라가기 전에 들르세요')).toBeInTheDocument()
     expect(screen.getByText('아침 브리핑')).toBeInTheDocument()
     expect(screen.getByText('출입 기록은 알림 판단에만 쓰고 저장하지 않아요')).toBeInTheDocument()
     const today = screen.getByRole('region', { name: '오늘 우리 집' })

@@ -57,3 +57,12 @@ export function dayTag(iso: string, nowIso: string): string {
   const relative = relativeDay(iso, nowIso)
   return relative === formatMonthDay(iso) ? formatSlashDate(iso) : relative
 }
+
+const spokenTimeFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: KST, hour: 'numeric', minute: '2-digit', hourCycle: 'h12' })
+
+export function formatSpokenDateTime(iso: string): string {
+  const parts = spokenTimeFormat.formatToParts(new Date(iso))
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? ''
+  const minute = Number(part('minute'))
+  return `${formatLongDate(iso)} ${part('dayPeriod')} ${part('hour')}시${minute ? ` ${minute}분` : ''}`
+}

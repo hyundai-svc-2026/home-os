@@ -1,32 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api/client'
-import type { JudgmentStep, NoticeAction, ResidentNotice } from '../api/types'
+import type { NoticeAction, ResidentNotice } from '../api/types'
 import { HOUSEHOLD } from '../demo/scenario'
 import { placeLabel } from '../demo/seed'
-import { formatDate, formatTime } from '../lib/format'
+import { formatSpokenDateTime } from '../lib/format'
 import { announceChange } from '../lib/refreshChannel'
 import { actionFeedback } from './labels'
+import { reasonRows } from './reasonText'
 import { Shell } from './Shell'
 import { useResidentNotice } from './useResidentNotice'
 
-const STEP_LABEL: Record<string, string> = {
-  대상: '대상',
-  '준비할 일': '준비',
-  '그만 받는 주제': '주제',
-  '관심 매칭': '관심',
-  '점수와 전달': '시점',
-}
-
-const QUIET_RESULTS = new Set(['아님', '없음', '해당 없음', '-', '–'])
-
-function shownSteps(steps: JudgmentStep[]): JudgmentStep[] {
-  return steps.filter((step) => ['대상', '점수와 전달'].includes(step.name) || !QUIET_RESULTS.has(step.result))
-}
-
 function infoLine(notice: ResidentNotice): string {
   const parts = [
-    notice.start ? `${formatDate(notice.start)} ${formatTime(notice.start)}` : null,
+    notice.start ? formatSpokenDateTime(notice.start) : null,
     placeLabel(notice.place),
     notice.deadline.note,
   ]
@@ -101,10 +88,10 @@ export function NoticeDetail() {
               이래서 알려드렸어요
             </h3>
             <dl className="reasons__rows">
-              {shownSteps(notice.judgment.steps).map((step) => (
-                <div key={step.step} className={`reasons__row${step.name === '점수와 전달' ? ' reasons__row--highlight' : ''}`}>
-                  <dt>{STEP_LABEL[step.name] ?? step.name}</dt>
-                  <dd>{step.result}</dd>
+              {reasonRows(notice).map((row) => (
+                <div key={row.label} className={`reasons__row${row.highlight ? ' reasons__row--highlight' : ''}`}>
+                  <dt>{row.label}</dt>
+                  <dd>{row.text}</dd>
                 </div>
               ))}
             </dl>
