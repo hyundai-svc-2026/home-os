@@ -47,6 +47,7 @@
 | `plug-C` | 셋톱박스 | 셋톱박스용 플러그 | 아니오 |
  
 - 서버는 기기 번호만 사용한다. 스마트싱스 기기 번호와의 대응표는 `devices.py`가 가진다
+- 대응표 값 `virtual`은 플러그 없이 상태만 메모리에 두는 가상(목업) 기기이다. 모든 기기에 쓸 수 있다. 시작 상태는 가짜 모드와 같고(켜짐, 시작 전력), 켜고 끄면 상태가 바뀐다. 보호 기기의 끄기는 가상이어도 `PROTECTED`이다. 서버를 다시 시작하면 시작 상태로 돌아간다
 - 대응표에 없는 기기가 스마트싱스에 있으면 `new-` + 스마트싱스 기기 번호 앞 8자리로 반환한다 (A16 설계용)
 - `label`은 표시용 이름이다. 기기 분류와 상태는 서버의 세대 데이터가 가진다
  
@@ -236,7 +237,7 @@ mock_set("plug-A", "off")          # 대상 기기가 꺼져 있어 제안이 �
 
 ## 7. 로컬 연동 확인
 
-기본 `mock` 모드는 `docker compose up --build --wait backend`로 실행한다. 실기기 시험은 저장소 루트의 로컬 `.env`에서 `DEVICE_MODE=real`, `SMARTTHINGS_TOKEN`, `SMARTTHINGS_DEVICE_MAP`을 설정하고 같은 명령을 사용한다. 대응표는 `plug-A=<기기 ID>,plug-B=virtual,plug-C=<기기 ID>` 형식이다. 공유기에 물리 플러그를 연결한 경우 `virtual` 대신 해당 ID를 지정한다.
+기본 `mock` 모드는 `docker compose up --build --wait backend`로 실행한다. 실기기 시험은 저장소 루트의 로컬 `.env`에서 `DEVICE_MODE=real`, `SMARTTHINGS_TOKEN`, `SMARTTHINGS_DEVICE_MAP`을 설정하고 같은 명령을 사용한다. 대응표는 `plug-A=<기기 ID>,plug-B=virtual,plug-C=virtual` 형식이다. 서버는 세 기기가 모두 대응돼야 상태를 읽는다. 실물 플러그가 없는 기기는 `virtual`로 두고, 플러그를 연결한 기기는 `virtual` 대신 해당 ID를 지정한다. 실물 플러그에는 컴퓨터를 연결하지 않는다(서버는 승인 즉시 전원을 차단한다).
 
 라즈베리 파이에서는 `raspberry/config.example.json`을 `raspberry/config.json`으로 복사하고 `server_url`에 같은 네트워크의 백엔드 주소를 지정한다. `python3 raspberry/sender.py`는 GPIO 버튼을 대기하며 `--keyboard`는 키보드 시험 모드다.
 

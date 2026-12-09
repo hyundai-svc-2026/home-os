@@ -49,41 +49,61 @@ class RealBase(unittest.TestCase):
         self.st.stop()
 
 
-class TestVirtualRouter(RealBase):
-    """실물 플러그 2대(A, C) + 가상 공유기(B)."""
+class TestVirtualDevices(RealBase):
+    """실물 플러그는 plug-A 하나, plug-B·plug-C 는 가상(목업) 기기."""
 
     def setUp(self):
         super().setUp()
-        os.environ["SMARTTHINGS_DEVICE_MAP"] = f"plug-A={ST_A},plug-B=virtual,plug-C={ST_C}"
+        devices._virtual.clear()
+        os.environ["SMARTTHINGS_DEVICE_MAP"] = f"plug-A={ST_A},plug-B=virtual,plug-C=virtual"
 
-    def test_list_includes_virtual_router(self):
+    def by_id(self):
+        return {d["id"]: d for d in devices.list_devices()["devices"] if d["id"].startswith("plug-")}
+
+    def test_list_mixes_real_and_virtual(self):
         r = devices.list_devices()
         self.assertTrue(r["ok"], r)
-        self.assertEqual(r["devices"][1], {"id": "plug-B", "label": "공유기", "switch": "on",
-                                           "power": None, "protected": True})
         self.assertEqual([d["id"] for d in r["devices"]][:3], ["plug-A", "plug-B", "plug-C"])
-        self.assertFalse(any("virtual" in path for path in map(str, self.st.commands())))
+        by = self.by_id()
+        self.assertEqual(by["plug-A"]["power"], 850.0)
+        self.assertEqual(by["plug-B"], {"id": "plug-B", "label": "공유기", "switch": "on",
+                                        "power": 12.0, "protected": True})
+        self.assertEqual(by["plug-C"], {"id": "plug-C", "label": "셋톱박스", "switch": "on",
+                                        "power": 15.0, "protected": False})
 
-    def test_status(self):
-        r = devices.get_status("plug-B")
-        self.assertEqual((r["ok"], r["switch"], r["power"], r["error"]), (True, "on", None, None))
-        self.assertIsNotNone(r["readAt"])
-
-    def test_off_is_protected(self):
-        r = devices.set_switch("plug-B", "off")
-        self.assertEqual((r["ok"], r["confirmed"], r["switch"], r["error"]),
-                         (False, False, "on", "PROTECTED"))
+    def test_virtual_off_and_on_keep_state_without_commands(self):
+        r = devices.set_switch("plug-C", "off")
+        self.assertEqual((r["ok"], r["confirmed"], r["switch"], r["error"]), (True, True, "off", None))
+        self.assertEqual((devices.get_status("plug-C")["switch"], devices.get_status("plug-C")["power"]), ("off", 0.0))
+        self.assertEqual(self.by_id()["plug-C"]["switch"], "off")
+        r = devices.set_switch("plug-C", "on")
+        self.assertEqual((r["confirmed"], r["switch"]), (True, "on"))
+        self.assertEqual(devices.get_status("plug-C")["power"], 15.0)
         self.assertEqual(self.st.commands(), [])
 
-    def test_on_succeeds_without_command(self):
+    def test_virtual_does_not_touch_real_device(self):
+        devices.set_switch("plug-C", "off")
+        self.assertEqual(devices.get_status("plug-A")["switch"], "on")
+        r = devices.set_switch("plug-A", "off")
+        self.assertEqual((r["confirmed"], r["error"]), (True, None))
+        self.assertEqual(devices.get_status("plug-C")["switch"], "off")
+        self.assertEqual(len(self.st.commands()), 1)
+
+    def test_protected_virtual_off_is_refused(self):
+        r = devices.set_switch("plug-B", "off")
+        self.assertEqual((r["ok"], r["confirmed"], r["switch"], r["error"]), (False, False, "on", "PROTECTED"))
+        self.assertEqual(devices.get_status("plug-B")["switch"], "on")
+        self.assertEqual(self.st.commands(), [])
+
+    def test_protected_virtual_on_succeeds(self):
         r = devices.set_switch("plug-B", "on")
         self.assertEqual((r["ok"], r["confirmed"], r["switch"], r["error"]), (True, True, "on", None))
-        self.assertEqual(self.st.commands(), [])
 
-    def test_virtual_is_refused_for_unprotected_device(self):
-        os.environ["SMARTTHINGS_DEVICE_MAP"] = f"plug-A=virtual,plug-C={ST_C}"
-        self.assertEqual(devices.get_status("plug-A")["error"], "UNKNOWN_DEVICE")
-        self.assertEqual(devices.set_switch("plug-A", "off")["error"], "UNKNOWN_DEVICE")
+    def test_all_virtual_needs_no_smartthings_for_status(self):
+        os.environ["SMARTTHINGS_DEVICE_MAP"] = "plug-A=virtual,plug-B=virtual,plug-C=virtual"
+        os.environ.pop("SMARTTHINGS_TOKEN")
+        self.assertEqual(devices.get_status("plug-A")["switch"], "on")
+        self.assertEqual(devices.set_switch("plug-A", "off")["confirmed"], True)
 
 
 class TestRealList(RealBase):

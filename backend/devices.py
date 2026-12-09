@@ -9,7 +9,8 @@ Python 3.10 이상, 표준 라이브러리만 사용한다. 모든 함수는 예
 - DEVICE_MOCK_FAIL: mock 에서 NOT_CONFIRMED 로 실패시킬 기기 번호 (쉼표로 여러 개)
 - SMARTTHINGS_TOKEN: real 에서 필요. 코드와 저장소에 넣지 않는다
 - SMARTTHINGS_DEVICE_MAP: 대응표. "plug-A=<스마트싱스 기기 번호>,plug-B=...". 없으면 아래 파일
-  보호 기기는 값에 virtual 을 쓰면 플러그 없이 "항상 켜진" 가상 기기가 된다 (예: plug-B=virtual)
+  값에 virtual 을 쓰면 플러그 없이 상태만 메모리에 두는 가상(목업) 기기가 된다 (예: plug-C=virtual).
+  가상 기기는 가짜 모드와 같은 시작 상태(켜짐, 시작 전력)에서 출발하며, 켜고 끄면 메모리의 상태만 바뀐다
 - SMARTTHINGS_DEVICE_MAP_FILE: 대응표 JSON 파일. 기본값 backend/device_map.json (git 제외)
 - SMARTTHINGS_COMMAND_ALLOW: 선택. 명령을 보내도 되는 스마트싱스 기기 번호 (쉼표). 있으면 그 밖의 기기는 PROTECTED
 - SMARTTHINGS_API_URL: 기본값 https://api.smartthings.com/v1 (시험용 가짜 서버 지정)
@@ -42,7 +43,7 @@ DEVICES = {
 
 CONFIRM_TIMEOUT = 20.0  # 명령 후 상태 확인을 기다리는 최대 시간(초)
 POLL_INTERVAL = 2.0     # 상태 재조회 간격(초)
-VIRTUAL = "virtual"     # 대응표에서 플러그가 없는 보호 기기를 나타내는 값
+VIRTUAL = "virtual"     # 대응표에서 플러그 없이 상태만 메모리에 두는 가상 기기를 나타내는 값
 DEFAULT_API_URL = "https://api.smartthings.com/v1"
 DEFAULT_MAP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "device_map.json")
 
@@ -189,9 +190,7 @@ def _device_map():
                 pairs = {str(k): str(v) for k, v in data.items() if isinstance(v, str)}
         except (OSError, ValueError):
             pairs = {}
-    # 가상 기기는 보호 기기만 허용한다 (끄는 기기가 가상이면 꺼지지 않았는데 성공으로 보인다)
-    return {k: v for k, v in pairs.items()
-            if k in DEVICES and v and (v != VIRTUAL or DEVICES[k]["protected"])}
+    return {k: v for k, v in pairs.items() if k in DEVICES and v}
 
 
 def _command_allowed(st_id):
@@ -289,7 +288,8 @@ def _real_list():
     for dev_id, d in DEVICES.items():  # 대응표 기기 (plug-A, B, C 순)
         st_id = dmap.get(dev_id)
         if st_id == VIRTUAL:
-            out.append({"id": dev_id, "label": d["label"], "switch": "on", "power": None,
+            v = _virtual_state(dev_id)
+            out.append({"id": dev_id, "label": d["label"], "switch": v["switch"], "power": v["power"],
                         "protected": d["protected"]})
         elif st_id in items:
             switch, power = _st_status(st_id)
@@ -306,6 +306,23 @@ def _real_list():
         out.append({"id": "new-" + st_id[:8], "label": it.get("label") or it.get("name") or "",
                     "switch": switch, "power": power, "protected": False})
     return {"ok": True, "devices": out, "error": None}
+
+
+_virtual = {}  # 가상 기기 상태 (프로세스 메모리)
+
+
+def _virtual_state(device_id):
+    with _lock:
+        if device_id not in _virtual:
+            switch, power = DEVICES[device_id]["start"]
+            _virtual[device_id] = {"switch": switch, "power": power}
+        return dict(_virtual[device_id])
+
+
+def _virtual_set(device_id, command):
+    with _lock:
+        start = DEVICES[device_id]["start"]
+        _virtual[device_id] = {"switch": command, "power": start[1] if command == "on" else 0.0}
 
 
 _st_locks = {}
@@ -391,7 +408,11 @@ def get_status(device_id):
         st_id = _device_map().get(device_id)
         if not st_id:
             return _status_fail(device_id, "UNKNOWN_DEVICE")
-        switch, power = ("on", None) if st_id == VIRTUAL else _st_status(st_id)
+        if st_id == VIRTUAL:
+            v = _virtual_state(device_id)
+            switch, power = v["switch"], v["power"]
+        else:
+            switch, power = _st_status(st_id)
         return {"ok": True, "id": device_id, "switch": switch, "power": power,
                 "readAt": _now_iso(), "error": None}
     except _DeviceError as e:
@@ -422,12 +443,13 @@ def set_switch(device_id, command):
         st_id = dmap.get(device_id)
         # 보호 기기: 스마트싱스에 아무 요청도 보내지 않는다 (A17). 대응표 실수로 다른 기기 번호가
         # 보호 기기와 같은 실제 기기를 가리켜도 끄지 않는다
-        protected_st = {v for k, v in dmap.items() if DEVICES[k]["protected"]}
+        protected_st = {v for k, v in dmap.items() if DEVICES[k]["protected"] and v != VIRTUAL}
         if protected or (command == "off" and st_id in protected_st):
-            current = "on" if st_id == VIRTUAL else None
+            current = _virtual_state(device_id)["switch"] if st_id == VIRTUAL else None
             return _set_result(device_id, command, False, False, current, started, "PROTECTED")
-        if st_id == VIRTUAL:  # 여기까지 온 가상 기기 명령은 on 뿐이며 이미 켜져 있다
-            return _set_result(device_id, command, True, True, "on", started, None)
+        if st_id == VIRTUAL:  # 가상 기기: 메모리 상태만 바꾼다 (보호 기기의 끄기는 위에서 이미 거절)
+            _virtual_set(device_id, command)
+            return _set_result(device_id, command, True, True, command, started, None)
         if not st_id:
             return _set_result(device_id, command, False, False, None, started, "UNKNOWN_DEVICE")
         if not _command_allowed(st_id):
