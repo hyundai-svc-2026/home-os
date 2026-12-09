@@ -2,8 +2,10 @@ import unittest
 
 from fastapi.testclient import TestClient
 
+from backend.app.agent.service import FixtureAgent
 from backend.app.main import create_app
 from backend.app.mock_data import load_dataset, load_notice_attachment
+from backend.app.rag.service import FixtureRag
 from backend.app.services.common import as_kst
 from backend.app.services.demo import DemoState
 
@@ -14,7 +16,7 @@ RESIDENT = f"/households/{HOME}"
 
 class DemoApiTests(unittest.TestCase):
     def setUp(self):
-        self.demo = DemoState(monotonic_clock=lambda: 0.0)
+        self.demo = DemoState(agent=FixtureAgent(), rag=FixtureRag(), monotonic_clock=lambda: 0.0)
         self.client = self.enterContext(TestClient(create_app(self.demo)))
         self.fixtures = {item["id"]: item for item in load_dataset("notices")["notices"]}
 
@@ -228,13 +230,54 @@ class DemoApiTests(unittest.TestCase):
         self.assertEqual(dashboard["presence"]["state"], "집에 있음")
         self.assertNotIn("장기 부재", [proposal["trigger"] for proposal in state.devices.proposals.values()])
 
-    def test_ai_and_rag_entry_points_return_explicit_placeholders(self):
-        request = self.client.post(f"{RESIDENT}/interests", json={"text": "아이 프로그램 알려줘"})
-        self.assertEqual((request.status_code, request.json()["error"]["code"]), (501, "AI_AGENT_NOT_CONFIGURED"))
-        question = self.client.post(f"{RESIDENT}/chat", json={"question": "음식물 쓰레기 언제 버려요?"})
-        self.assertEqual((question.status_code, question.json()["error"]["code"]), (501, "RAG_NOT_CONFIGURED"))
-        self.assertEqual(self.client.get(f"{RESIDENT}/chat").json(), {"items": []})
-        self.assertEqual(self.client.get("/admin/inquiries").json(), {"items": []})
+    def test_interest_extraction_upserts_and_unmutes_the_topic(self):
+        path = "/households/103-1203/interests"
+        payload = {"text": "아이 프로그램 알려줘"}
+        registered = self.client.post(path, json=payload)
+        self.assertEqual(registered.status_code, 201)
+        self.assertEqual((registered.json()["field"], registered.json()["strength"]), ("어린이 프로그램", 0.8))
+        repeated = self.client.post(path, json=payload)
+        self.assertEqual(repeated.status_code, 200)
+        self.assertEqual(registered.json()["id"], repeated.json()["id"])
+        self.assertEqual(self.client.get(path).json()["mutedTopics"], [])
+        self.assertEqual(self.client.post(path, json={"text": "안녕하세요"}).status_code, 422)
+
+    def test_fixture_notice_and_faq_answers_keep_separate_contexts(self):
+        self.register("N-001")
+        self.publish("N-001")
+        path = f"{RESIDENT}/chat"
+        answer = self.client.post(path, json={"noticeId": "N-001", "question": "그 시간에 집에 없어요"})
+        self.assertEqual(answer.status_code, 201)
+        self.assertIn("12월 11일", answer.json()["answer"])
+        self.assertEqual(answer.json()["grounds"][0]["id"], "N-001")
+
+        faq = self.client.post(path, json={"question": "음식물 쓰레기 언제 버려요?"}).json()
+        self.assertEqual((faq["grounds"][0]["id"], faq["grounds"][0]["answeredOn"]), ("K-001", "2026-11-03"))
+        foreign = self.client.post(path, json={"noticeId": "N-001", "question": "105동 시간에 받아도 되나요?"}).json()
+        self.assertEqual(foreign["grounds"], [])
+        self.assertIsNotNone(foreign["inquiryId"])
+        wrong_context = self.client.post(path, json={"noticeId": "N-001", "question": "음식물 쓰레기 언제 버려요?"}).json()
+        self.assertEqual(wrong_context["grounds"], [])
+        self.assertEqual(len(self.client.get(path, params={"noticeId": "N-001"}).json()["items"]), 3)
+        self.assertEqual(self.client.get(f"/households/{OTHER}/chat").json()["items"], [])
+
+    def test_fixture_similar_inquiries_merge_and_admin_reply_becomes_a_ground(self):
+        primary = {"question": "B2 주차장 조명이 꺼져 있습니다"}
+        alternate = {"question": "지하 2층 주차장 불이 안 켜져요"}
+        first = self.client.post(f"{RESIDENT}/chat", json=primary).json()
+        repeated = self.client.post(f"{RESIDENT}/chat", json=primary).json()
+        other = self.client.post(f"/households/{OTHER}/chat", json=alternate).json()
+        inquiry_id = first["inquiryId"]
+        self.assertEqual([repeated["inquiryId"], other["inquiryId"]], [inquiry_id, inquiry_id])
+        pending = self.client.get("/admin/inquiries").json()["items"]
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]["count"], 2)
+        self.assertEqual(self.client.put(f"/admin/inquiries/{inquiry_id}/answer", json={
+            "answer": "관리실에서 확인 후 교체하겠습니다."
+        }).status_code, 200)
+        resolved = self.client.post(f"/households/{OTHER}/chat", json=alternate).json()
+        self.assertEqual(resolved["grounds"][0]["id"], inquiry_id)
+        self.assertEqual(resolved["answer"], "관리실에서 확인 후 교체하겠습니다.")
 
     def test_answer_notifies_each_distinct_household_once(self):
         inquiry = load_dataset("rag")["inquiryCases"][0]["adminAnswer"]["expected"]

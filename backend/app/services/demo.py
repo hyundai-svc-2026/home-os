@@ -1,10 +1,14 @@
 from datetime import datetime, timedelta
+import os
 from time import monotonic
 from typing import Callable
 
+from ..agent.claude import ClaudeClient
 from ..agent.ports import AgentPort
+from ..agent.service import ClaudeAgent, FixtureAgent, utterance_key
 from ..mock_data import load_dataset
-from ..rag.ports import RagPort
+from ..rag.ports import Evidence, RagPort
+from ..rag.service import ClaudeRag, EvidenceIndex, FixtureRag
 from .common import as_kst, conflict, not_found, stamp
 from .devices import DeviceService
 from .notices import NoticeService
@@ -24,8 +28,13 @@ class DemoState:
         self.notifications = seed["notifications"]
         self.chats = seed["chats"]
         self.inquiries = {item["id"]: item for item in seed["inquiries"]}
-        self.agent = agent if agent is not None else AgentPort()
-        self.rag = rag if rag is not None else RagPort()
+        api_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
+        client = ClaudeClient(api_key) if api_key else None
+        self.agent = agent if agent is not None else ClaudeAgent(client) if client else FixtureAgent()
+        self.rag = rag if rag is not None else ClaudeRag(client) if client else FixtureRag()
+        self.evidence = EvidenceIndex()
+        self.inquiry_contexts: dict[str, str | None] = {}
+        self.inquiry_questions: dict[str, list[str]] = {}
         self._monotonic_clock = monotonic_clock
         self._ids: dict[str, int] = {}
         self._base_clock = as_kst(seed["clock"]["now"])
@@ -129,3 +138,51 @@ class DemoState:
         for household_id in dict.fromkeys(inquiry["households"]):
             self.notify(household_id, inquiry_id, "즉시", "관리사무소에서 문의에 답변했습니다.", now)
         return inquiry
+
+    def answered_evidence(self) -> list[Evidence]:
+        return [
+            Evidence(
+                inquiry_id, inquiry_id, "관리사무소 답변", inquiry["answer"], inquiry["answeredAt"][:10],
+                tuple(self.inquiry_questions.get(inquiry_id, [inquiry["question"]])),
+            )
+            for inquiry_id, inquiry in reversed(list(self.inquiries.items())) if inquiry["state"] == "답변 완료"
+        ]
+
+    def pending_inquiries(self, notice_id: str | None) -> list[dict]:
+        return [
+            {"id": inquiry_id, "question": inquiry["question"]}
+            for inquiry_id, inquiry in self.inquiries.items()
+            if inquiry["state"] == "답변 대기" and self.inquiry_contexts.get(inquiry_id) == notice_id
+        ]
+
+    def same_pending_inquiry(self, question: str, notice_id: str | None) -> str | None:
+        key = utterance_key(question)
+        if not key:
+            return None
+        for inquiry in self.pending_inquiries(notice_id):
+            questions = self.inquiry_questions.get(inquiry["id"], [inquiry["question"]])
+            if key in {utterance_key(item) for item in questions}:
+                return inquiry["id"]
+        return None
+
+    def queue_inquiry(self, household_id: str, notice_id: str | None, question: str, similar_id: str | None) -> str:
+        inquiry_id = self.same_pending_inquiry(question, notice_id)
+        if inquiry_id is None and similar_id in {item["id"] for item in self.pending_inquiries(notice_id)}:
+            inquiry_id = similar_id
+        if inquiry_id is None:
+            inquiry_id = self.new_id("Q")
+            while inquiry_id in self.inquiries:
+                inquiry_id = self.new_id("Q")
+            self.inquiries[inquiry_id] = {
+                "id": inquiry_id, "question": question, "households": [], "count": 0,
+                "state": "답변 대기", "answer": None, "answeredAt": None,
+            }
+            self.inquiry_contexts[inquiry_id] = notice_id
+        inquiry = self.inquiries[inquiry_id]
+        if household_id not in inquiry["households"]:
+            inquiry["households"].append(household_id)
+            inquiry["count"] = len(inquiry["households"])
+        recorded = self.inquiry_questions.setdefault(inquiry_id, [inquiry["question"]])
+        if question not in recorded:
+            recorded.append(question)
+        return inquiry_id

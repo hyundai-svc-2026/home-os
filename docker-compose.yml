@@ -1,6 +1,8 @@
 services:
   backend:
     build: ./backend
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "8000:8000"
     healthcheck:

@@ -4,6 +4,7 @@ from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING
 
 from ..agent.ports import NoticeInput
+from ..agent.schemas import NoticeAnalysis
 from ..mock_data import load_dataset, load_notice_attachment
 from .common import KST, add_months, as_kst, conflict, invalid, not_found, stamp
 
@@ -11,6 +12,7 @@ if TYPE_CHECKING:
     from .demo import DemoState
 
 WEEKDAYS = "월화수목금토일"
+MatchKey = tuple[str, str, str]
 
 
 def date_label(value: datetime) -> str:
@@ -59,11 +61,6 @@ class NoticeService:
             fixture["id"]: load_notice_attachment(fixture["id"])
             for fixture in self.fixtures if fixture["attachment"]
         }
-        self.matches = {
-            (case["noticeId"], case["interestId"]): case["response"]
-            for case in load_dataset("agent")["interestMatching"]
-            if case["id"] == "science-class-high"
-        }
         self.next_notice_number = max(int(item["id"].split("-")[1]) for item in self.fixtures) + 1
         self.actions: set[tuple[str, str, str]] = set()
         self.exposures: dict[tuple[str, str], tuple[str, datetime]] = {}
@@ -76,8 +73,8 @@ class NoticeService:
             raise not_found("공지를 찾을 수 없습니다.")
         return notice
 
-    def register(self, source: NoticeInput) -> Notice:
-        fixture = next(
+    def find_fixture(self, source: NoticeInput) -> dict | None:
+        return next(
             (
                 item for item in self.fixtures
                 if item["source"] == source.source
@@ -88,12 +85,14 @@ class NoticeService:
             ),
             None,
         )
+    def register(
+        self, source: NoticeInput, fixture: dict | None, analyzed: NoticeAnalysis | None,
+    ) -> Notice:
         fixture_id = fixture["id"] if fixture else None
         if fixture_id and fixture_id not in self.records:
             notice_id = fixture_id
         else:
             notice_id = f"N-{self.next_notice_number:03d}"
-            self.next_notice_number += 1
 
         original = source.text or ""
         fields = {
@@ -103,14 +102,17 @@ class NoticeService:
             "actionNeeded": False, "deadline": {"at": None, "firstCome": False, "note": None},
             "place": None, "alternative": None,
         }
-        if fixture:
-            original = fixture["original"]
-            fields.update({key: deepcopy(value) for key, value in fixture["structured"].items() if key != "revision"})
-        else:
-            analyzed = self.state.agent.analyze_notice(source)
-            if analyzed is not None:
-                original, structured = analyzed
-                fields.update(structured)
+        if analyzed is not None:
+            original = source.text or analyzed.original
+            structured = analyzed.structured.model_dump()
+            for item in [structured, structured["deadline"], *structured["timetable"]]:
+                for key in ("start", "end", "at"):
+                    if item.get(key) is not None:
+                        item[key] = stamp(item[key])
+            fields.update(structured)
+            self.validate_schedule(fields, require_complete=False)
+        if notice_id != fixture_id:
+            self.next_notice_number += 1
         notice = Notice(notice_id, source, original, fields, fixture_id)
         self.records[notice.id] = notice
         return notice
@@ -143,7 +145,7 @@ class NoticeService:
             if not fields["timetable"] or any(not row["dong"] or not row["end"] for row in fields["timetable"]):
                 raise invalid("timetable", "정전 점검에는 동별 시작·종료 시각이 필요합니다.")
 
-    def publish(self, requests: list[tuple[str, int]], now: datetime) -> list[dict]:
+    def plan_delivery(self, requests: list[tuple[str, int]]) -> tuple[dict, dict[MatchKey, tuple[dict, dict]]]:
         if len({notice_id for notice_id, _ in requests}) != len(requests):
             raise invalid("notices", "공지 번호가 중복되었습니다.")
         records = [(self.get(notice_id), revision) for notice_id, revision in requests]
@@ -153,9 +155,37 @@ class NoticeService:
             if notice.revision != revision:
                 raise conflict("최신 검토본만 전달할 수 있습니다.")
             self.validate_schedule(notice.draft, require_complete=True)
-        return [self._publish(notice, revision, now) for notice, revision in records]
+        drafts, matches = {}, {}
+        for notice, revision in records:
+            if notice.publication and notice.publication["version"] == revision:
+                continue
+            draft = notice.draft
+            drafts[notice.id] = deepcopy(draft)
+            if draft["actionNeeded"]:
+                continue
+            topic = draft["topic"]
+            for household in self.state.households.values():
+                if topic in household["mutedTopics"] or not matches_target(household, draft["target"]):
+                    continue
+                if draft["timetable"] and not any(matches_target(household, item) for item in draft["timetable"]):
+                    continue
+                for interest in household["interests"]:
+                    if interest["state"] == "활성" and interest["field"] == topic:
+                        key = (notice.id, interest["field"], interest["topic"])
+                        matches[key] = (
+                            {"fixtureId": notice.fixture_id, "title": draft["title"], "topic": topic,
+                             "type": draft["type"], "original": notice.original},
+                            {"field": interest["field"], "topic": interest["topic"]},
+                        )
+        return drafts, matches
 
-    def _publish(self, notice: Notice, revision: int, now: datetime) -> dict:
+    def publish(self, requests: list[tuple[str, int]], now: datetime, drafts: dict, matches: dict) -> list[dict]:
+        current_drafts, current_matches = self.plan_delivery(requests)
+        if any(draft != drafts.get(notice_id) for notice_id, draft in current_drafts.items()) or not current_matches.keys() <= matches.keys():
+            raise conflict("전달 중 공지나 관심사가 변경되었습니다. 다시 시도해 주세요.")
+        return [self._publish(self.get(notice_id), revision, now, matches) for notice_id, revision in requests]
+
+    def _publish(self, notice: Notice, revision: int, now: datetime, matches: dict) -> dict:
         if notice.publication and notice.publication["version"] == revision:
             return notice.publication
 
@@ -166,7 +196,7 @@ class NoticeService:
             previous[key] != value for key, value in notice.live.items() if key not in {"target", "timetable"}
         )
         decisions = [
-            self._judge(notice, household, now)
+            self._judge(notice, household, now, matches)
             for household in self.state.households.values()
         ]
         notice.judgments = {item["household"]: item for item, _ in decisions}
@@ -193,7 +223,7 @@ class NoticeService:
         self.state.devices.notice_changed(notice, now)
         return notice.publication
 
-    def _judge(self, notice: Notice, household: dict, now: datetime) -> tuple[dict, bool]:
+    def _judge(self, notice: Notice, household: dict, now: datetime, matches: dict) -> tuple[dict, bool]:
         live = notice.live
         household_id = household["id"]
         schedules = sorted(
@@ -227,7 +257,7 @@ class NoticeService:
                 muted = live["topic"] in household["mutedTopics"]
                 results[2] = "그만 받는 주제" if muted else "아님"
                 if not muted:
-                    interest, score, matched_topic = self._best_match(notice, household)
+                    interest, score, matched_topic = self._best_match(notice, household, matches)
                     if interest is not None:
                         label = {1.0: "높음", 0.6: "보통", 0.2: "낮음"}[interest["relevance"]]
                         results[3] = f'{matched_topic} · {label} · {interest["reason"]}'
@@ -263,7 +293,7 @@ class NoticeService:
             "steps": steps, "score": score, "delivery": delivery, "message": message,
         }, offer
 
-    def _best_match(self, notice: Notice, household: dict) -> tuple[dict | None, float | None, str | None]:
+    def _best_match(self, notice: Notice, household: dict, matches: dict) -> tuple[dict | None, float | None, str | None]:
         best, best_score, best_topic = None, None, None
         for interest in sorted(household["interests"], key=lambda item: item["id"]):
             if interest["state"] != "활성":
@@ -271,12 +301,7 @@ class NoticeService:
             if interest["field"] != notice.live["topic"]:
                 result = {"relevance": 0.2, "reason": "관심사 분야가 다릅니다."}
             else:
-                fixture = next((item for item in self.fixtures if item["id"] == notice.fixture_id), None)
-                result = None
-                if fixture and all(notice.live[key] == fixture["structured"][key] for key in ("title", "type", "topic")):
-                    result = self.matches.get((notice.fixture_id, interest["id"]))
-                if result is None:
-                    result = self.state.agent.match_interest(notice.live, interest)
+                result = matches.get((notice.id, interest["field"], interest["topic"]))
                 if result is None:
                     continue
             relevance = result["relevance"] if result["relevance"] in {1.0, 0.6, 0.2} else 0.2
