@@ -1,0 +1,138 @@
+.demo {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+  display: grid;
+  gap: 20px;
+}
+
+.demo__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.demo__title {
+  font-size: var(--step-2);
+}
+
+.demo__clock {
+  font-size: var(--step-2);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--green);
+}
+
+.demo__section {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.demo__section h2 {
+  font-size: var(--step-1);
+}
+
+.demo__hint {
+  font-size: var(--step-0);
+  color: var(--ink-muted);
+}
+
+.demo button {
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.demo button:disabled {
+  cursor: progress;
+  opacity: 0.5;
+}
+
+.demo .demo__primary {
+  justify-self: start;
+  border-color: var(--navy);
+  background: var(--navy);
+  color: #fff;
+  font-weight: 700;
+}
+
+.demo__steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.demo__steps button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  gap: 12px;
+  text-align: left;
+}
+
+.demo__step-clock {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.demo__step-scene {
+  color: var(--ink-muted);
+  font-size: var(--step--1);
+  align-self: center;
+}
+
+.demo__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.demo__field {
+  display: grid;
+  gap: 4px;
+  font-size: var(--step--1);
+  color: var(--ink-muted);
+}
+
+.demo__field input {
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: inherit;
+  color: var(--ink);
+}
+
+.demo__log {
+  display: grid;
+  gap: 6px;
+  font-size: var(--step-0);
+}
+
+.demo__log--error {
+  color: var(--orange);
+}
+
+.demo__devices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.demo__device-name {
+  flex-basis: 100%;
+  font-size: var(--step-0);
+}
+
+.demo__field input[type='number'] {
+  width: 110px;
+}
