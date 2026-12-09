@@ -8,7 +8,7 @@ from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
 
 from .agent.claude import ClaudeError
 from .agent.ports import NoticeInput
-from .agent.schemas import NoticeType, Topic
+from .agent.schemas import NoticeSuggestion, NoticeTemplate, NoticeType, Topic
 from .request_state import lock_demo, transaction
 from .services import hardware
 from .services.common import DemoError, as_kst, conflict, invalid, not_found, stamp
@@ -77,8 +77,30 @@ class NoticePatch(Body):
         return data
 
 
+class NoticeContinuation(Body):
+    template: NoticeTemplate
+    title: str = Field(max_length=200)
+    body: str = Field(max_length=10000)
+
+
 class Publish(Body):
     revision: PositiveInt
+
+
+class DeliveryPreview(Publish):
+    changes: NoticePatch | None = None
+
+
+class DeliveryCounts(BaseModel):
+    immediate: int
+    briefing: int
+    board: int
+
+
+class DeliveryEstimate(BaseModel):
+    noticeId: str
+    revision: int
+    breakdown: DeliveryCounts
 
 
 class BatchItem(Publish):
@@ -151,8 +173,41 @@ class InquiryAnswer(Body):
     answer: Text
 
 
+class AnswerGround(BaseModel):
+    id: str
+    kind: str
+    excerpt: str
+    answeredOn: str | None
+
+
+class AIAnsweredInquiry(BaseModel):
+    id: str
+    household: str
+    noticeId: str | None
+    question: str
+    answer: str
+    grounds: list[AnswerGround]
+    createdAt: str
+
+
+class AIAnsweredInquiries(BaseModel):
+    count: int
+    items: list[AIAnsweredInquiry]
+
+
 def demo(request: Request) -> DemoState:
     return request.app.state.demo
+
+
+@ai_router.post("/admin/notices/continuation", tags=["공지 관리"], responses={503: {}})
+async def suggest_notice_continuation(request: Request, body: NoticeContinuation) -> NoticeSuggestion:
+    if not (body.title.strip() or body.body.strip()):
+        return NoticeSuggestion(suggestion=None)
+    try:
+        suggestion = await run_in_threadpool(demo(request).agent.suggest_continuation, body.template, body.title, body.body)
+    except ClaudeError:
+        raise DemoError(503, "AI_AGENT_UNAVAILABLE", "공지 이어 쓰기 제안을 생성할 수 없습니다.") from None
+    return NoticeSuggestion(suggestion=suggestion if suggestion and suggestion.strip() else None)
 
 
 @ai_router.post("/admin/notices", status_code=201, tags=["공지 관리"], responses={503: {}})
@@ -221,18 +276,42 @@ def edit_notice(request: Request, noticeId: str, body: NoticePatch) -> dict:
     return notices.edit(notices.get(noticeId), body.changes())
 
 
-async def deliver(request: Request, notices: list[tuple[str, int]]) -> list[dict]:
-    async with transaction(request) as state:
-        drafts, candidates = state.notices.plan_delivery(notices)
+async def match_delivery_interests(state: DemoState, candidates: dict) -> dict:
     try:
-        matches = {
+        return {
             key: await run_in_threadpool(state.agent.match_interest, material, interest)
             for key, (material, interest) in candidates.items()
         }
     except ClaudeError:
         raise DemoError(503, "AI_AGENT_UNAVAILABLE", "관심사 매칭을 완료할 수 없습니다.") from None
+
+
+async def deliver(request: Request, notices: list[tuple[str, int]]) -> list[dict]:
+    async with transaction(request) as state:
+        drafts, candidates = state.notices.plan_delivery(notices)
+    matches = await match_delivery_interests(state, candidates)
     async with transaction(request):
         return state.notices.publish(notices, state.now(), drafts, matches)
+
+
+@ai_router.post("/admin/notices/{noticeId}/delivery-preview", tags=["공지 관리"], responses={503: {}})
+async def preview_notice_delivery(request: Request, noticeId: str, body: DeliveryPreview) -> DeliveryEstimate:
+    changes = body.changes.changes() if body.changes else {}
+    async with transaction(request) as state:
+        preview = state.notices.preview_draft(noticeId, body.revision, changes)
+        candidates = {} if preview.publication else state.notices.delivery_candidates(preview)
+    matches = await match_delivery_interests(state, candidates)
+    async with transaction(request):
+        current = state.notices.preview_draft(noticeId, body.revision, changes)
+        if current.draft != preview.draft:
+            raise conflict("미리보기를 계산하는 중 공지가 변경되었습니다. 다시 시도해 주세요.")
+        if current.publication:
+            counts = current.publication["breakdown"]
+        else:
+            if not state.notices.delivery_candidates(current).keys() <= matches.keys():
+                raise conflict("미리보기를 계산하는 중 관심사가 변경되었습니다. 다시 시도해 주세요.")
+            counts = state.notices.preview_counts(current, state.now(), matches)
+        return DeliveryEstimate(noticeId=noticeId, revision=body.revision, breakdown=DeliveryCounts(**counts))
 
 
 @ai_router.post("/admin/notices/{noticeId}/publish", tags=["공지 관리"], responses={503: {}})
@@ -252,6 +331,12 @@ async def publish_notices(request: Request, body: BatchPublish) -> dict:
 def dashboard(request: Request, household: str) -> dict:
     state = demo(request)
     return state.notices.dashboard(state.household(household), state.now())
+
+
+@router.delete("/households/{household}/notifications/{notificationId}", tags=["입주민"])
+def dismiss_notification(request: Request, household: str, notificationId: str) -> dict:
+    demo(request).dismiss_notification(household, notificationId)
+    return {"id": notificationId, "dismissed": True}
 
 
 @router.get("/households/{household}/notices/{noticeId}", tags=["입주민"])
@@ -277,6 +362,14 @@ def notice_action(request: Request, household: str, noticeId: str, body: NoticeA
 def list_interests(request: Request, household: str) -> dict:
     resident = demo(request).household(household)
     return {"items": resident["interests"], "mutedTopics": resident["mutedTopics"]}
+
+
+@router.delete("/households/{household}/muted-topics/{topic}", tags=["관심사"])
+def unmute_topic(request: Request, household: str, topic: Topic) -> dict:
+    state = demo(request)
+    resident = state.household(household)
+    applied = state.notices.unmute_topic(resident, topic, state.now())
+    return {"topic": topic, "applied": applied, "mutedTopics": resident["mutedTopics"]}
 
 
 @ai_router.post("/households/{household}/interests", status_code=201, tags=["관심사"], responses={200: {}, 503: {}})
@@ -306,6 +399,16 @@ def read_clock(request: Request) -> dict:
 @router.put("/demo/clock", tags=["시연 조작"])
 def set_clock(request: Request, body: ClockUpdate) -> dict:
     return {"now": stamp(demo(request).set_clock(body.now))}
+
+
+@iot_router.post("/demo/reset", tags=["시연 조작"])
+async def reset_demo(request: Request) -> dict:
+    async with request.app.state.iot_lock:
+        async with transaction(request) as state:
+            state.reset()
+            now = stamp(state.now())
+        request.app.state.demo_generation += 1
+    return {"reset": True, "now": now}
 
 
 @router.delete("/demo/households/{household}/notifications", tags=["시연 조작"])
@@ -444,6 +547,7 @@ def follow_up(request: Request, household: str, proposalId: str, body: FollowUp)
 async def ask_chat(request: Request, household: str, body: ChatQuestion) -> dict:
     notice_id = body.noticeId
     async with transaction(request) as state:
+        created_at = stamp(state.now())
         resident = state.household(household)
         notice_version = None
         if notice_id:
@@ -460,7 +564,7 @@ async def ask_chat(request: Request, household: str, body: ChatQuestion) -> dict
         raise DemoError(503, "RAG_UNAVAILABLE", "근거 답변을 생성할 수 없습니다.") from None
 
     if answer is not None:
-        return await record_chat(request, household, body, notice_version, answer)
+        return await record_chat(request, household, body, notice_version, answer, created_at)
 
     async with request.app.state.inquiry_lock:
         async with transaction(request):
@@ -471,12 +575,12 @@ async def ask_chat(request: Request, household: str, body: ChatQuestion) -> dict
                 similar_id = await run_in_threadpool(state.agent.match_inquiry, body.question, pending)
             except ClaudeError:
                 raise DemoError(503, "AI_AGENT_UNAVAILABLE", "기존 문의와 비교할 수 없습니다.") from None
-        return await record_chat(request, household, body, notice_version, None, similar_id)
+        return await record_chat(request, household, body, notice_version, None, created_at, similar_id)
 
 
 async def record_chat(
     request: Request, household: str, body: ChatQuestion, notice_version: int | None,
-    answer: dict | None, similar_id: str | None = None,
+    answer: dict | None, created_at: str, similar_id: str | None = None,
 ) -> dict:
     notice_id = body.noticeId
     async with transaction(request) as state:
@@ -484,12 +588,12 @@ async def record_chat(
             raise conflict("답변을 생성하는 중 공지가 변경되었습니다. 다시 질문해 주세요.")
         inquiry_id = None
         if answer is None:
-            inquiry_id = state.queue_inquiry(household, notice_id, body.question, similar_id)
+            inquiry_id = state.queue_inquiry(household, notice_id, body.question, similar_id, created_at)
             answer = {"answer": "관리사무소에 문의를 전달했습니다", "grounds": []}
         chat = {
             "id": state.new_id("CH"), "household": household, "noticeId": notice_id,
             "question": body.question, "answer": answer["answer"], "grounds": answer["grounds"],
-            "inquiryId": inquiry_id, "at": stamp(state.now()),
+            "inquiryId": inquiry_id, "createdAt": created_at, "at": stamp(state.now()),
         }
         state.chats.append(chat)
         return chat
@@ -510,10 +614,20 @@ def list_chats(request: Request, household: str, noticeId: str | None = None) ->
 @router.get("/admin/inquiries", tags=["관리사무소 문의"])
 def list_inquiries(request: Request, state: Literal["답변 대기", "답변 완료"] | None = None) -> dict:
     return {"items": [
-        inquiry for inquiry in demo(request).inquiries.values() if state is None or state == inquiry["state"]
+        {"createdAt": None, **inquiry} for inquiry in demo(request).inquiries.values()
+        if state is None or state == inquiry["state"]
     ]}
+
+
+@router.get("/admin/inquiries/ai-answered", tags=["관리사무소 문의"])
+def list_ai_answered_inquiries(request: Request) -> AIAnsweredInquiries:
+    answered = [
+        AIAnsweredInquiry.model_validate({"createdAt": chat["at"], **chat})
+        for chat in reversed(demo(request).chats) if chat["inquiryId"] is None and chat["grounds"]
+    ]
+    return AIAnsweredInquiries(count=len(answered), items=answered)
 
 
 @router.put("/admin/inquiries/{inquiryId}/answer", tags=["관리사무소 문의"])
 def answer_inquiry(request: Request, inquiryId: str, body: InquiryAnswer) -> dict:
-    return demo(request).answer_inquiry(inquiryId, body.answer)
+    return {"createdAt": None, **demo(request).answer_inquiry(inquiryId, body.answer)}

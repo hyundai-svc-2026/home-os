@@ -632,6 +632,7 @@
           "count": 2,
           "state": "답변 완료",
           "answer": "관리실에서 확인 후 교체하겠습니다.",
+          "createdAt": "2026-12-09T15:00:00+09:00",
           "answeredAt": "2026-12-09T15:05:00+09:00"
         },
         "notifiedHouseholds": [

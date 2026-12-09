@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
 
-from .schemas import NoticeAnalysis
+from .schemas import NoticeAnalysis, NoticeTemplate
 
 
 @dataclass(frozen=True)
@@ -18,6 +18,8 @@ class AgentPort(Protocol):
     """Integration points for structured notice analysis and interest extraction."""
 
     def analyze_notice(self, notice: NoticeInput, fixture: dict | None, today: date) -> NoticeAnalysis | None: ...
+
+    def suggest_continuation(self, template: NoticeTemplate, title: str, body: str) -> str | None: ...
 
     def match_interest(self, notice: dict, interest: dict) -> dict | None: ...
 

@@ -14,7 +14,7 @@
 ### 현재 데모 구현
 
 - Docker Compose에서는 PostgreSQL에 공지·첨부, 알림, 대화·문의, 기기 상태, 승인과 예약을 저장한다. 서버가 재시작하면 기존 데이터를 다시 불러오고 미완료 예약을 확인한다. PostgreSQL을 지정하지 않은 직접 실행은 가짜 기기 모드에서 프로세스 메모리를 사용한다.
-- `ANTHROPIC_API_KEY`가 설정되면 같은 Claude 연결을 공지 분석·관심사 처리 Agent와 RAG 응답에 사용한다. Docker Compose는 저장소 루트의 로컬 `.env`에 설정된 값을 전달한다.
+- `ANTHROPIC_API_KEY`가 설정되면 같은 Claude 연결을 공지 이어 쓰기·공지 분석·관심사 처리 Agent와 RAG 응답에 사용한다. Docker Compose는 저장소 루트의 로컬 `.env`에 설정된 값을 전달한다.
 - Claude는 공지 글·사진·PDF를 정리하고, 운영자는 전달 전에 정리 결과를 편집할 수 있다. RAG는 대상 세대의 현행 공지·일정 또는 관리사무소 답변을 검색하고, 확인된 인용문과 근거 ID를 반환한다. 근거가 부족하면 문의로 등록한다.
 - 키를 설정하지 않은 환경은 기존 목 데이터로 시연할 수 있다. 등록된 목 공지는 저장된 정리값을 사용하고, 새 원본은 운영자 검토용 초안으로 등록된다.
 - 통합 테스트는 저장소 루트에서 `python -m pip install -r backend/requirements-dev.txt`, `python -m unittest discover -s backend/tests -v`로 실행한다. PostgreSQL 복구 테스트를 포함하려면 테스트용 DB의 DSN을 `HOME_OS_TEST_DSN`에 지정한다.
@@ -30,13 +30,13 @@
 | 400 | `BAD_REQUEST` | JSON 파싱 또는 multipart 구성 오류 |
 | 404 | `NOT_FOUND` | 등록되지 않은 세대·공지·기기 등. 다른 세대의 공지 판단·제안·택배 조회 포함 |
 | 405 | `METHOD_NOT_ALLOWED` | 지원하지 않는 메서드 |
-| 409 | `STATE_CONFLICT` | 미전달 공지 행동, 이미 답변한 문의의 다른 답변 등록, 종결 제안의 다른 선택, 이미 시작한 예약의 취소 등 |
+| 409 | `STATE_CONFLICT` | 검토본이나 시연 상태가 처리 중 변경됨, 실기기 모드에서 시연 초기화 요청, 미전달 공지 행동, 이미 답변한 문의의 다른 답변 등록, 종결 제안의 다른 선택, 이미 시작한 예약의 취소 등 |
 | 409 | `PROPOSAL_EXPIRED` | 응답 기한에 도달해 이미 실행 안 함으로 마감된 제안 |
 | 409 | `MOCK_ONLY` | 실기기 모드에서 시연 관측값 변경 요청 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 요청 또는 첨부 형식 |
 | 422 | `VALIDATION_ERROR` | 필수 필드, 열거값, 구간, 분류·옵션 조합 등 계약 위반. `fields`에 필드 경로와 메시지 포함 |
 | 503 | `NOTICE_PARSE_UNAVAILABLE` | 공지 이해 결과를 한 번 재요청한 뒤에도 구조를 검증할 수 없음 |
-| 503 | `AI_AGENT_UNAVAILABLE` | Claude 관심사 추출·매칭 또는 문의 비교 실패 |
+| 503 | `AI_AGENT_UNAVAILABLE` | Claude 이어 쓰기, 관심사 추출·매칭 또는 문의 비교 실패 |
 | 503 | `RAG_UNAVAILABLE` | Claude 근거 답변 처리 실패 |
 | 503 | `DEVICE_STATUS_UNAVAILABLE` | P5 기기 전원·전력 조회 실패 |
 | 503 | `DATABASE_UNAVAILABLE` | PostgreSQL 연결 또는 데이터 저장 실패 |
@@ -55,8 +55,29 @@ HTTP 오류와 승인 후 제어 결과는 독립적이다. 접수된 제안의 
 | `deviceId` | `plug-C` | 기기 번호 |
 | `proposalId` | `PR-001` | 제안 번호 |
 | `inquiryId` | `Q-001` | 관리사무소 문의 번호 |
+| `notificationId` | `AL-001`, `briefing-2026-12-09` | 세대별 알림 또는 일일 브리핑 카드 ID |
+| `topic` | `어린이 프로그램` | 공지의 주제. URL 경로에는 `encodeURIComponent(topic)`으로 인코딩한다 |
 
 ### 공지 관리 · M1
+
+<details>
+<summary><code>POST /admin/notices/continuation</code> · 공지 작성 중 본문에 이어 붙일 문장을 제안한다</summary>
+
+**요청 본문**
+
+| 필드 | 형식 |
+| --- | --- |
+| `template` | 필수. `행사 모집`, `공사 점검`, `단수 정전`, `일반 안내` 중 하나 |
+| `title` | 필수 문자열. 빈 값 허용, 최대 200자 |
+| `body` | 필수 문자열. 현재 본문, 빈 값 허용, 최대 10,000자 |
+
+**요청 예시** · `{"template":"공사 점검","title":"지하 주차장 보수 공사","body":"내일 오전에 공사를 진행합니다."}`
+
+**응답 `200 OK`** · `{"suggestion":" 작업 구역 주변은 통행에 주의해 주세요."}`. `suggestion`은 붙여 넣을 문자열이며 필요한 공백을 포함한다. 제목과 본문이 모두 비어 있거나 제안할 문장이 없으면 `{"suggestion":null}`을 반환한다. 화면은 요청할 때의 제목·템플릿·본문과 현재 값이 같을 때 Tab으로 제안을 붙인다. 이 요청으로 공지나 초안이 저장되지는 않는다.
+
+**오류** · `422` 입력 오류, `503 AI_AGENT_UNAVAILABLE` 제안 생성 실패.
+
+</details>
 
 <details>
 <summary><code>POST /admin/notices</code> · 공지 원본을 등록하고 정리 초안을 만든다</summary>
@@ -145,6 +166,16 @@ HTTP 오류와 승인 후 제어 결과는 독립적이다. 접수된 제안의 
 </details>
 
 <details>
+<summary><code>POST /admin/notices/{noticeId}/delivery-preview</code> · 검토 단계에서 전달 방식별 세대 수를 계산한다</summary>
+
+- **요청 본문** · 예시 `{"revision":1}`. `revision`은 필수 양의 정수다. 화면에서 수정 중인 값은 `changes`에 선택적으로 보낸다. 필드는 공지 `PATCH`와 같다.
+- **응답 `200 OK`** · `{"noticeId":"N-009","revision":1,"breakdown":{"immediate":1,"briefing":1,"board":1}}`. `breakdown`은 즉시 알림, 아침 브리핑, 게시판만 받는 세대 수다. 집계 기준은 전달 API와 같다. 이미 전달한 최신 버전을 변경 없이 조회하면 실제 집계를 반환한다.
+- **동작** · 미리보기는 작성 중인 변경을 저장하거나 알림을 보내지 않는다. 실제 전달 시에는 그 시점의 세대·관심사와 공지 상태를 확인한다.
+- **오류** · `404` 공지 없음, `409` 최신 검토본이 아니거나 계산 중 공지·관심사 변경, `422` 요청 필드나 일정 오류, `503` 관심사 매칭 실패.
+
+</details>
+
+<details>
 <summary><code>POST /admin/notices/{noticeId}/publish</code> · 검토본을 전달하고 재전달 시 변경 사항을 반영한다</summary>
 
 **관련 기능** · S03–S07, T01–T03, T05, T09, A11
@@ -194,12 +225,21 @@ HTTP 오류와 승인 후 제어 결과는 독립적이다. 접수된 제안의 
 | 필드 | 응답 형식 |
 | --- | --- |
 | `household`, `asOf`, `presence` | 세대 번호, 시연 시각, `{state, since}`. 상태는 `집에 있음` 또는 `외출 중` |
-| `notifications` | `{id, household, sourceId, kind, at, message, shown}` 배열. `kind`는 즉시·장소·제안·결과. 묶음 장소 알림에는 `sourceIds` 배열도 포함 |
-| `briefing` | 시각 도달 전 `null`. 표시할 때 `{date, at, items}`. 항목은 `{noticeId, message, offerFollow}` |
+| `notifications` | `{id, household, sourceId, kind, at, message, shown, place, placeLabel}` 배열. 닫은 알림은 제외한다. `kind`는 즉시·장소·제안·결과다. 장소 알림에는 `place` 지점 ID, `placeLabel` 표시 문구와 `sourceIds` 배열이 들어간다. 일반 알림의 장소 필드와 복원할 수 없는 과거 위치는 `null`이다 |
+| `briefing` | 시각 도달 전 `null`. 표시할 때 `{id, date, at, items, dismissed}`. `id`는 `briefing-YYYY-MM-DD` 형식이다. 카드가 닫힌 뒤에도 본문 표시용 `items`는 유지된다. 항목은 `{noticeId, message, offerFollow}` |
 | `today` | `{upcoming, ongoing, ended, parcels}`. 일정 항목은 `{noticeId, title, start, end}`. 택배는 D1 택배 등록 응답과 같은 객체 |
 | `board` | `{noticeId, title, category, delivery, publishedAt}` 배열 |
 
 **오류** · `404` 세대 없음.
+
+</details>
+
+<details>
+<summary><code>DELETE /households/{household}/notifications/{notificationId}</code> · 세대의 알림 카드 한 건을 닫는다</summary>
+
+- **요청 경로** · 대시보드 `notifications[].id` 또는 `briefing.id`. 요청 본문 없음.
+- **응답 `200 OK`** · `{"id":"AL-001","dismissed":true}`. 같은 알림을 다시 닫아도 성공한다. 이후 같은 세대의 대시보드에서 일반 알림은 목록에 빠지고, 브리핑 카드의 `dismissed`는 `true`가 된다. 닫기 상태는 서버에서 관리한다.
+- **오류** · `404` 세대나 알림이 없거나, 해당 세대의 알림이 아님.
 
 </details>
 
@@ -260,6 +300,15 @@ HTTP 오류와 승인 후 제어 결과는 독립적이다. 접수된 제안의 
 </details>
 
 <details>
+<summary><code>DELETE /households/{household}/muted-topics/{topic}</code> · 차단한 주제를 다시 받는다</summary>
+
+- **요청 경로** · `topic`은 `mutedTopics`에 표시된 주제. 요청 본문 없음.
+- **응답 `200 OK`** · `{"topic":"어린이 프로그램","applied":true,"mutedTopics":[]}`. 수신 거부를 해제하고 해당 분야의 관심사를 기본 관심도 `0.6`, `source:"계속 받기"`로 등록한다. 이후 전달부터 반영한다. 이미 차단이 해제된 주제는 `applied:false`다.
+- **오류** · `404` 세대 없음, `422` 지원하지 않는 주제.
+
+</details>
+
+<details>
 <summary><code>POST /households/{household}/interests</code> · 대화 문장에서 관심사를 추출해 등록한다</summary>
 
 **관련 기능** · S10, S11
@@ -271,6 +320,16 @@ HTTP 오류와 승인 후 제어 결과는 독립적이다. 접수된 제안의 
 </details>
 
 ### 시연 조작·택배 · D1, P1
+
+<details>
+<summary><code>POST /demo/reset</code> · 서버 재시작 없이 시연 시작 상태로 되돌린다</summary>
+
+- **요청 본문** · 없음.
+- **응답 `200 OK`** · `{"reset":true,"now":"2026-12-08T20:00:00+09:00"}`. 공지·첨부, 알림과 닫기 상태, 대화·문의, 택배, 제안, 시연 이벤트를 비우고 세대·관심사·가짜 기기와 시연 시각을 초기 목 데이터로 되돌린다. 초기화 전 상태를 바탕으로 처리하던 요청이 결과를 뒤늦게 저장하려 하면 `409`를 반환한다.
+- **시연 순서** · 초기화 후 첫 장면을 시작하려면 D1에서 사전 공지를 다시 등록·전달한다.
+- **오류** · `409 STATE_CONFLICT` 실기기 모드, `503 DATABASE_UNAVAILABLE` 초기 상태 저장 실패.
+
+</details>
 
 <details>
 <summary><code>GET /demo/clock</code> · 시연용 시각을 조회한다</summary>
@@ -448,11 +507,11 @@ HTTP 오류와 승인 후 제어 결과는 독립적이다. 접수된 제안의 
   "question": "그 시간에 집에 없어요",
   "answer": "추가 소독이 12월 11일(금) 13:00–14:30에 있습니다.",
   "grounds": [{"kind": "공지", "id": "N-001", "excerpt": "103동 추가 소독: 12월 11일 13:00–14:30", "answeredOn": null}],
-  "inquiryId": null, "at": "2026-12-09T07:32:00+09:00"
+  "inquiryId": null, "createdAt": "2026-12-09T07:32:00+09:00", "at": "2026-12-09T07:32:02+09:00"
 }
 ```
 
-기존 문답은 근거에 `kind:"관리사무소 답변"`과 `answeredOn` 날짜를 반환한다. 근거가 없으면 `answer:"관리사무소에 문의를 전달했습니다"`, `grounds:[]`, 연결된 `inquiryId`를 반환한다.
+기존 문답은 근거에 `kind:"관리사무소 답변"`과 `answeredOn` 날짜를 반환한다. 근거가 없으면 `answer:"관리사무소에 문의를 전달했습니다"`, `grounds:[]`, 연결된 `inquiryId`를 반환한다. `createdAt`은 질문 접수 시각이고 `at`은 답변 또는 문의 전환 결과를 저장한 시각이다.
 
 **오류** · `404` 세대 또는 전달된 공지 없음, `409` 답변 생성 중 공지 변경, `422` 질문 값 오류, `503` Claude 답변 또는 문의 비교 실패.
 
@@ -475,8 +534,33 @@ HTTP 오류와 승인 후 제어 결과는 독립적이다. 접수된 제안의 
 **관련 기능** · C04
 
 - **쿼리** · `state` 선택. `답변 대기` 또는 `답변 완료`.
-- **응답 `200 OK`** · `items` 배열. 문의 항목 예시 `{"id":"Q-001","question":"B2 주차장 조명이 꺼져 있습니다","households":["103-804","105-502"],"count":2,"state":"답변 대기","answer":null,"answeredAt":null}`.
+- **응답 `200 OK`** · `items` 배열. 문의 항목 예시 `{"id":"Q-001","question":"B2 주차장 조명이 꺼져 있습니다","households":["103-804","105-502"],"count":2,"state":"답변 대기","answer":null,"createdAt":"2026-12-09T15:00:00+09:00","answeredAt":null}`.
+- **접수 시각** · 여러 세대의 같은 문의는 그룹 최초 접수 시각을 표시한다. 과거 문의는 연결된 최초 대화의 시각을 사용하며, 연결된 대화가 없어서 복원할 수 없으면 `null`이다.
 - **오류** · `422` 잘못된 상태 필터.
+
+</details>
+
+<details>
+<summary><code>GET /admin/inquiries/ai-answered</code> · AI 비서가 근거로 답한 문의 건수와 목록을 조회한다</summary>
+
+**응답 `200 OK`**
+
+```json
+{
+  "count": 1,
+  "items": [
+    {
+      "id": "CH-001", "household": "103-804", "noticeId": null,
+      "question": "음식물 쓰레기 언제 버려요?",
+      "answer": "매일 오전 6시부터 밤 10시까지",
+      "grounds": [{"id":"K-001","kind":"관리사무소 답변","excerpt":"매일 오전 6시부터 밤 10시까지","answeredOn":"2026-11-03"}],
+      "createdAt": "2026-12-09T07:32:00+09:00"
+    }
+  ]
+}
+```
+
+`items`는 저장된 응답의 최신순이다. AI 비서가 답한 대화 한 건을 한 건으로 센다. 관리사무소에 전달한 대화는 관리자가 답변을 등록한 뒤에도 이 집계에서 제외된다. 이후 다른 질문에 AI가 그 답변을 근거로 직접 응답하면 새 AI 답변으로 집계된다.
 
 </details>
 

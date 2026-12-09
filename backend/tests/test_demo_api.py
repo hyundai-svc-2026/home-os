@@ -68,6 +68,11 @@ class DemoApiTests(unittest.TestCase):
         self.assertEqual([item["noticeId"] for item in response["briefing"]["items"]], ["N-001", "N-002"])
         self.assertEqual(response["notifications"], [])
         self.assertEqual(len(response["board"]), 7)
+        briefing_id = response["briefing"]["id"]
+        self.assertEqual(self.client.delete(f"{RESIDENT}/notifications/{briefing_id}").status_code, 200)
+        closed = self.client.get(f"{RESIDENT}/dashboard").json()["briefing"]
+        self.assertTrue(closed["dismissed"])
+        self.assertEqual(closed["items"], response["briefing"]["items"])
 
         self.clock("2026-12-09T12:30:00+09:00")
         self.assertEqual(self.register("N-009")["id"], "N-009")
@@ -76,6 +81,21 @@ class DemoApiTests(unittest.TestCase):
         self.assertEqual(details["judgment"]["score"], 0.8)
         self.assertEqual(len(details["judgment"]["steps"]), 5)
         self.assertEqual(self.client.get("/notices/N-009/original").content, load_notice_attachment("N-009"))
+
+    def test_preview_uses_delivery_rules_without_writing_draft_or_publishing(self):
+        self.register("N-009")
+        path = "/admin/notices/N-009/delivery-preview"
+        preview = self.client.post(path, json={"revision": 1})
+        self.assertEqual(preview.status_code, 200, preview.text)
+        self.assertEqual(preview.json()["breakdown"], {"immediate": 1, "briefing": 1, "board": 1})
+        hypothetical = self.client.post(path, json={"revision": 1, "changes": {"actionNeeded": True}})
+        self.assertEqual(hypothetical.json()["breakdown"], {"immediate": 3, "briefing": 0, "board": 0})
+        self.assertEqual(self.client.post(path, json={"revision": 2}).status_code, 409)
+        review = self.client.get("/admin/notices/N-009").json()
+        self.assertEqual((review["deliveries"], review["actionNeeded"]), ([], False))
+        self.assertEqual(self.client.get(f"{RESIDENT}/dashboard").json()["notifications"], [])
+        self.assertEqual(self.publish("N-009")["breakdown"], preview.json()["breakdown"])
+        self.assertEqual(self.client.post(path, json={"revision": 1}).json(), preview.json())
 
     def test_manual_notice_and_revision_keep_published_version_until_publish(self):
         response = self.client.post("/admin/notices", data={"source": "글", "text": "새로운 시설 안내입니다."})
@@ -128,8 +148,11 @@ class DemoApiTests(unittest.TestCase):
         self.client.post("/access-events", json=badge)
         self.client.post("/access-events", json=badge)
         events = self.client.get(f"{RESIDENT}/dashboard").json()["notifications"]
-        place_events = [item["sourceId"] for item in events if item["kind"] == "장소"]
+        place_events = {item["sourceId"]: item for item in events if item["kind"] == "장소"}
         self.assertCountEqual(place_events, ["N-008", parcel_id])
+        self.assertEqual(place_events["N-008"]["place"], "G-PARK")
+        self.assertEqual(place_events["N-008"]["placeLabel"], "주차장 입구")
+        self.assertEqual(place_events[parcel_id]["place"], "G-103-ENT")
 
         path = f"{RESIDENT}/parcels/{parcel_id}/pickup"
         self.assertEqual(self.client.post(path).json(), self.client.post(path).json())
@@ -257,6 +280,56 @@ class DemoApiTests(unittest.TestCase):
         self.assertEqual(registered.json()["id"], repeated.json()["id"])
         self.assertEqual(self.client.get(path).json()["mutedTopics"], [])
         self.assertEqual(self.client.post(path, json={"text": "안녕하세요"}).status_code, 422)
+
+    def test_unmute_allows_future_delivery_and_can_be_repeated(self):
+        household = "/households/103-1203"
+        path = f"{household}/muted-topics/어린이 프로그램"
+        self.assertEqual(self.client.delete(path).json(), {"topic": "어린이 프로그램", "applied": True, "mutedTopics": []})
+        self.assertFalse(self.client.delete(path).json()["applied"])
+        interests = self.client.get(f"{household}/interests").json()["items"]
+        self.assertEqual([(item["field"], item["source"], item["strength"]) for item in interests], [
+            ("어린이 프로그램", "계속 받기", 0.6),
+        ])
+        self.register("N-009")
+        self.publish("N-009")
+        notice_path = f"{household}/notices/N-009"
+        self.assertEqual(self.client.get(notice_path).json()["judgment"]["delivery"], "즉시")
+        for _ in range(2):
+            self.assertTrue(self.client.post(f"{notice_path}/actions", json={"action": "관심 없음"}).json()["applied"])
+            self.assertTrue(self.client.delete(path).json()["applied"])
+
+    def test_individual_notification_dismissal_is_household_scoped(self):
+        for _ in range(2):
+            self.client.post(f"/demo/households/{HOME}/parcels", json={"count": 1})
+        dashboard = f"{RESIDENT}/dashboard"
+        before = self.client.get(dashboard).json()
+        alert_id = before["notifications"][0]["id"]
+        path = f"{RESIDENT}/notifications/{alert_id}"
+        self.assertEqual(self.client.delete(f"/households/{OTHER}/notifications/{alert_id}").status_code, 404)
+        for _ in range(2):
+            self.assertEqual(self.client.delete(path).json(), {"id": alert_id, "dismissed": True})
+        after = self.client.get(dashboard).json()
+        self.assertEqual([item["id"] for item in after["notifications"]], [before["notifications"][1]["id"]])
+        self.assertEqual(after["today"]["parcels"], before["today"]["parcels"])
+
+    def test_ai_answer_count_uses_grounded_chats_and_inquiries_keep_creation_time(self):
+        path = f"{RESIDENT}/chat"
+        ai_inquiries = "/admin/inquiries/ai-answered"
+        self.assertEqual(self.client.get(ai_inquiries).json(), {"count": 0, "items": []})
+        self.clock("2026-12-09T07:32:00+09:00")
+        faq = self.client.post(path, json={"question": "음식물 쓰레기 언제 버려요?"}).json()
+        unknown = {"question": "B2 주차장 조명이 꺼져 있습니다"}
+        first = self.client.post(path, json=unknown).json()
+        self.clock("2026-12-09T07:40:00+09:00")
+        self.assertEqual(self.client.post(path, json=unknown).json()["inquiryId"], first["inquiryId"])
+        pending = self.client.get("/admin/inquiries").json()["items"][0]
+        self.assertEqual(pending["createdAt"], "2026-12-09T07:32:00+09:00")
+        answered = self.client.put(f'/admin/inquiries/{pending["id"]}/answer', json={"answer": "확인하겠습니다."}).json()
+        self.assertEqual(answered["createdAt"], pending["createdAt"])
+        payload = self.client.get(ai_inquiries).json()
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(payload["items"][0]["id"], faq["id"])
+        self.assertEqual(payload["items"][0]["createdAt"], faq["createdAt"])
 
     def test_fixture_notice_and_faq_answers_keep_separate_contexts(self):
         self.register("N-001")

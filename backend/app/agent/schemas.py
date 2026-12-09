@@ -5,6 +5,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, fi
 
 NoticeType = Literal["정전 점검", "단수", "세대 소독", "승강기 점검", "주차 구역 공사", "시설 이용 중단", "모집", "행사", "홍보", "결과 안내", "기타"]
 Topic = Literal["어린이 프로그램", "주민 행사", "운동·건강", "문화·강좌", "생활 점검", "시설·공사", "관리비·회의", "안전·질서", "환경·분리배출", "기타"]
+NoticeTemplate = Literal["행사 모집", "공사 점검", "단수 정전", "일반 안내"]
 
 
 class StructuredModel(BaseModel):
@@ -87,3 +88,7 @@ class InterestExtraction(StructuredModel):
 
 class InquiryMatch(StructuredModel):
     inquiryId: str | None
+
+
+class NoticeSuggestion(StructuredModel):
+    suggestion: str | None

@@ -47,6 +47,43 @@ class ClaudeRagTests(unittest.TestCase):
         self.assertEqual(call.call_count, 2)
         self.assertTrue(all(item.args[0]["model"] == self.provider.model for item in call.call_args_list))
 
+    def test_notice_continuation_keeps_editor_text_and_uses_structured_claude_output(self):
+        client = self.client(agent=ClaudeAgent(self.provider))
+        path = "/admin/notices/continuation"
+        draft = {"template": "공사 점검", "title": "지하 주차장 보수 공사", "body": "내일 오전에 공사를 진행합니다."}
+        suggestion = " 작업 구역 주변은 통행에 주의해 주세요."
+        with patch.object(self.provider, "_request", return_value=result({"suggestion": suggestion})) as call:
+            self.assertEqual(client.post(path, json={**draft, "title": "", "body": " "}).json(), {"suggestion": None})
+            self.assertEqual(client.post(path, json=draft).json(), {"suggestion": suggestion})
+        call.assert_called_once()
+        sent = call.call_args.args[0]["messages"][0]["content"][0]["text"]
+        self.assertEqual(json.loads(sent), draft)
+        self.assertEqual(client.get("/admin/notices").json()["items"], [])
+        with patch.object(self.provider, "_request", side_effect=ClaudeError("provider unavailable")):
+            self.assertEqual(client.post(path, json=draft).status_code, 503)
+
+    def test_pending_ai_answer_cannot_write_chat_after_reset(self):
+        started, release = Event(), Event()
+
+        class SlowRag(FixtureRag):
+            def answer(self, question, evidence):
+                started.set()
+                if not release.wait(timeout=5):
+                    raise AssertionError("Concurrent test did not release the RAG call")
+                return super().answer(question, evidence)
+
+        client = self.client(rag=SlowRag())
+        path = "/households/103-804/chat"
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            response = worker.submit(client.post, path, json={"question": "음식물 쓰레기 언제 버려요?"})
+            try:
+                self.assertTrue(started.wait(timeout=5))
+                self.assertEqual(client.post("/demo/reset").status_code, 200)
+            finally:
+                release.set()
+            self.assertEqual(response.result(timeout=5).status_code, 409)
+        self.assertEqual(client.get(path).json()["items"], [])
+
     def test_agent_validates_and_retries_malformed_notice_analysis(self):
         fixture = next(item for item in load_dataset("notices")["notices"] if item["id"] == "N-001")
         good = {"original": fixture["original"], "structured": {
