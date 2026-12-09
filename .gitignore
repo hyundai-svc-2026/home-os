@@ -9,3 +9,5 @@ __pycache__/
 .env
 .env.*
 !.env.example
+/backend/device_map.json
+/raspberry/config.json
