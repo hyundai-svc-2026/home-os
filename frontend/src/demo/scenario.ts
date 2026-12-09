@@ -108,3 +108,38 @@ export const SCENARIO: ScenarioStep[] = [
     },
   },
 ]
+
+export const CAPTURE_SCENES: ScenarioStep[] = [
+  {
+    id: 'unknown-device',
+    scene: '장면 7',
+    clock: '12/10 08:10',
+    label: '처음 보는 기기를 켠 채 출차',
+    run: async () => {
+      await api.setClock(at('10', '08:00'))
+      await api.classifyDevice(HOUSEHOLD, 'plug-C', '미분류')
+      await api.simulateDevice(HOUSEHOLD, 'plug-C', { switch: 'on', power: 850 })
+      await api.clearNotifications(HOUSEHOLD)
+      await api.setClock(at('10', '08:10'))
+      const result = await api.vehicle(HOUSEHOLD, '출차')
+      return result.proposalId ? `모르는 기기 제안 ${result.proposalId}를 만들었습니다.` : '새 제안이 없습니다. 기기 상태를 확인하세요.'
+    },
+  },
+  {
+    id: 'long-absence',
+    scene: '장면 8',
+    clock: '12/13 08:30',
+    label: '24시간 넘게 집을 비움',
+    run: async () => {
+      await api.setClock(at('12', '08:30'))
+      await api.classifyDevice(HOUSEHOLD, 'plug-C', '일반')
+      await api.simulateDevice(HOUSEHOLD, 'plug-C', { switch: 'on', power: 15 })
+      await api.vehicle(HOUSEHOLD, '출차')
+      await api.clearNotifications(HOUSEHOLD)
+      await api.setClock(at('13', '08:31'))
+      const { notifications } = await api.dashboard(HOUSEHOLD)
+      const proposal = notifications.find((item) => item.kind === '제안')
+      return proposal ? `장기 부재 제안 ${proposal.sourceId}를 만들었습니다.` : '장기 부재 제안이 아직 없습니다. 켜진 기기가 있는지 확인하세요.'
+    },
+  },
+]

@@ -4,7 +4,7 @@ import type { PresenceSignal } from '../api/types'
 import { formatDate, formatTime } from '../lib/format'
 import { announceChange } from '../lib/refreshChannel'
 import { usePolling } from '../lib/usePolling'
-import { HOUSEHOLD, prepareDemo, SCENARIO } from './scenario'
+import { CAPTURE_SCENES, HOUSEHOLD, prepareDemo, SCENARIO } from './scenario'
 import './demo.css'
 
 type LogEntry = { id: number; ok: boolean; text: string }
@@ -68,6 +68,26 @@ export function DemoPanel() {
             </li>
           ))}
         </ol>
+      </section>
+
+      <section className="demo__section" aria-labelledby="capture-title">
+        <h2 id="capture-title">장표 캡처용 장면</h2>
+        <p className="demo__hint">영상 시연이 끝난 뒤에 누릅니다. 셋톱박스 분류와 전력을 바꾸므로 다시 시연하려면 백엔드를 재시작하세요.</p>
+        <ol className="demo__steps">
+          {CAPTURE_SCENES.map((step) => (
+            <li key={step.id}>
+              <button type="button" disabled={busy !== null} onClick={() => run(step.id, step.run)}>
+                <span className="demo__step-clock">{step.clock}</span>
+                <span>{step.label}</span>
+                <span className="demo__step-scene">{step.scene}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        <p className="demo__hint">
+          화면 바로 열기: <a href="/before">적용 전 게시판</a> · <a href="/">입주민 알림</a> · <a href="/devices">우리 집 기기</a> ·{' '}
+          <a href="/interests">내 관심 정보</a> · <a href="/admin?notice=N-009">관리사무소 공지</a> · <a href="/admin?tab=inquiries">입주민 문의</a>
+        </p>
       </section>
 
       <section className="demo__section" aria-labelledby="signals-title">

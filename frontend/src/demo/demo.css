@@ -14,11 +14,11 @@
 }
 
 .demo__title {
-  font-size: var(--step-2);
+  font-size: var(--step-3);
 }
 
 .demo__clock {
-  font-size: var(--step-2);
+  font-size: var(--step-3);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--green);
