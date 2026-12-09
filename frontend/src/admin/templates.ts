@@ -1,3 +1,5 @@
+import type { NoticeTemplate } from '../api/types'
+
 export const GREETING = '안녕하세요. 힐스테이트 ○○ 관리사무소입니다.'
 export const CLOSING = '문의는 관리사무소(02-000-0000)로 연락 주세요. 감사합니다.'
 
@@ -6,7 +8,7 @@ export const TEMPLATES = [
   { name: '공사 점검', hint: '어느 구역을 언제부터 언제까지 쓸 수 없는지, 대신 이용할 곳을 적어 주세요.' },
   { name: '단수 정전', hint: '대상 동과 시간, 미리 준비할 일을 적어 주세요.' },
   { name: '일반 안내', hint: '알릴 내용을 적어 주세요.' },
-] as const
+] as const satisfies readonly { name: NoticeTemplate; hint: string }[]
 
 export type TemplateName = (typeof TEMPLATES)[number]['name']
 
