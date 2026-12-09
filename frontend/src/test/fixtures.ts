@@ -107,6 +107,8 @@ export const calmDashboard: Dashboard = {
   presence: { state: '집에 있음', since: '2026-12-08T20:00:00+09:00' },
   notifications: [],
   briefing: {
+    id: 'briefing-2026-12-09',
+    dismissed: false,
     date: '2026-12-09',
     at: '2026-12-09T07:30:00+09:00',
     items: [

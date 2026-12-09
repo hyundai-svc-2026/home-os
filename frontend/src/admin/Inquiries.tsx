@@ -1,6 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { api } from '../api/client'
-import type { Inquiry } from '../api/types'
+import type { AiAnswered, Inquiry } from '../api/types'
 import { formatDate, formatTime } from '../lib/format'
 import { announceChange } from '../lib/refreshChannel'
 import { usePolling } from '../lib/usePolling'
@@ -12,9 +12,37 @@ function householdLabel(id: string) {
   return `${dong}동 ${ho}호`
 }
 
+const stamp = (iso: string) => `${formatDate(iso)} ${formatTime(iso)}`
+
 function who(inquiry: Inquiry) {
   const first = householdLabel(inquiry.households[0])
-  return inquiry.count > 1 ? `${first} 외 ${inquiry.count - 1}세대 · 같은 문의 ${inquiry.count}건` : `${first} · 1세대`
+  const households = inquiry.count > 1 ? `${first} 외 ${inquiry.count - 1}세대 · 같은 문의 ${inquiry.count}건` : `${first} · 1세대`
+  return inquiry.createdAt ? `${households} · ${stamp(inquiry.createdAt)} 접수` : households
+}
+
+function AiAnsweredList({ items }: { items: AiAnswered['items'] }) {
+  return (
+    <section className="panel" aria-labelledby="ai-answered-title">
+      <h2 id="ai-answered-title" className="panel__title">
+        AI 비서가 답한 문의
+      </h2>
+      {items.length === 0 ? (
+        <p className="admin__hint">아직 AI 비서가 답한 문의가 없어요.</p>
+      ) : (
+        <ul className="inquiry-list">
+          {items.map((item) => (
+            <li key={item.id} className="inquiry-list__item">
+              <p className="inquiry-list__question">{item.question}</p>
+              <p className="inquiry-list__answer">{item.answer}</p>
+              <p className="admin__hint">
+                {householdLabel(item.household)} · {stamp(item.createdAt)} · 근거 {item.grounds.map((ground) => ground.kind).join(', ')}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
 }
 
 function AnswerForm({ inquiry, onAnswered }: { inquiry: Inquiry; onAnswered: () => void }) {
@@ -63,6 +91,8 @@ function AnswerForm({ inquiry, onAnswered }: { inquiry: Inquiry; onAnswered: () 
 export function Inquiries({ onChanged }: { onChanged: () => void }) {
   const load = useCallback(() => api.inquiries(), [])
   const { data, error, refresh } = usePolling(load)
+  const loadAiAnswered = useCallback(() => api.aiAnswered(), [])
+  const aiAnswered = usePolling(loadAiAnswered)
   const [open, setOpen] = useState<string | null>(null)
   const waiting = data?.items.filter((item) => item.state === '답변 대기') ?? []
   const answered = data?.items.filter((item) => item.state === '답변 완료') ?? []
@@ -72,7 +102,7 @@ export function Inquiries({ onChanged }: { onChanged: () => void }) {
       <dl className="stats">
         <div className="stats__card">
           <dt>AI 비서가 답한 문의</dt>
-          <dd>42건</dd>
+          <dd>{aiAnswered.data ? `${aiAnswered.data.count}건` : '–'}</dd>
           <p className="admin__hint">공지와 기존 답변을 근거로</p>
         </div>
         <div className="stats__card">
@@ -129,6 +159,9 @@ export function Inquiries({ onChanged }: { onChanged: () => void }) {
         )}
       </section>
 
+      {aiAnswered.error && <p className="admin__error">{aiAnswered.error.message}</p>}
+      {aiAnswered.data && <AiAnsweredList items={aiAnswered.data.items} />}
+
       {answered.length > 0 && (
         <section className="panel" aria-labelledby="answered-title">
           <h2 id="answered-title" className="panel__title">
@@ -141,7 +174,7 @@ export function Inquiries({ onChanged }: { onChanged: () => void }) {
                 <p className="inquiry-list__answer">{inquiry.answer}</p>
                 {inquiry.answeredAt && (
                   <p className="admin__hint">
-                    {formatDate(inquiry.answeredAt)} {formatTime(inquiry.answeredAt)} · {inquiry.count}세대에 알림 · 이후 같은 질문은 AI 비서가 이 답변으로 답해요
+                    {stamp(inquiry.answeredAt)} · {inquiry.count}세대에 알림 · 이후 같은 질문은 AI 비서가 이 답변으로 답해요
                   </p>
                 )}
               </li>

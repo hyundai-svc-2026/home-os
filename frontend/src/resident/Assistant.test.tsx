@@ -15,6 +15,7 @@ const forwarded: Chat = {
   answer: '관리사무소에 문의를 전달했습니다',
   grounds: [],
   inquiryId: 'Q-001',
+  createdAt: '2026-12-09T19:09:58+09:00',
   at: '2026-12-09T19:10:00+09:00',
 }
 

@@ -11,9 +11,13 @@ export type ResidentNotification = {
   at: string
   message: string
   shown: boolean
+  place: string | null
+  placeLabel: string | null
 }
 
 export type BriefingItem = { noticeId: string; message: string; offerFollow: boolean }
+
+export type Briefing = { id: string; date: string; at: string; items: BriefingItem[]; dismissed: boolean }
 
 export type ScheduleItem = { noticeId: string; title: string; start: string | null; end: string | null }
 
@@ -34,7 +38,7 @@ export type Dashboard = {
   asOf: string
   presence: Presence
   notifications: ResidentNotification[]
-  briefing: { date: string; at: string; items: BriefingItem[] } | null
+  briefing: Briefing | null
   today: { upcoming: ScheduleItem[]; ongoing: ScheduleItem[]; ended: ScheduleItem[]; parcels: Parcel[] }
   board: BoardItem[]
 }
@@ -90,8 +94,18 @@ export type Inquiry = {
   count: number
   state: '답변 대기' | '답변 완료'
   answer: string | null
+  createdAt: string | null
   answeredAt: string | null
 }
+
+export type AiAnswered = {
+  count: number
+  items: { id: string; household: string; noticeId: string | null; question: string; answer: string; grounds: ChatGround[]; createdAt: string }[]
+}
+
+export type DeliveryBreakdown = PublishResult['breakdown']
+
+export type NoticeTemplate = '행사 모집' | '공사 점검' | '단수 정전' | '일반 안내'
 
 export type PresenceSignal = '엘리베이터 호출' | '외출 버튼'
 
@@ -146,6 +160,7 @@ export type Chat = {
   answer: string
   grounds: ChatGround[]
   inquiryId: string | null
+  createdAt: string
   at: string
 }
 

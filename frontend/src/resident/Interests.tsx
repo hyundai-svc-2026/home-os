@@ -58,6 +58,52 @@ function Offer({ item, title, onChanged }: { item: BriefingItem; title: string; 
   )
 }
 
+function MutedTopics({ topics, onChanged }: { topics: string[]; onChanged: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null)
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const resume = async (topic: string) => {
+    setBusy(topic)
+    setMessage(null)
+    try {
+      await api.unmuteTopic(HOUSEHOLD, topic)
+      setMessage({ ok: true, text: `'${topic}' 소식을 다시 알려드릴게요` })
+      onChanged()
+      announceChange()
+    } catch (reason) {
+      setMessage({ ok: false, text: reason instanceof Error ? reason.message : String(reason) })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <section className="section" aria-labelledby="muted-title">
+      <SectionHeader id="muted-title">그만 받는 주제</SectionHeader>
+      {topics.length === 0 ? (
+        <p className="note note--left">그만 받는 주제가 없어요</p>
+      ) : (
+        <ul className="card list-card">
+          {topics.map((topic) => (
+            <li key={topic} className="list-card__row list-card__row--split">
+              <p className="list-card__title">{topic}</p>
+              <button type="button" className="chip" disabled={busy !== null} onClick={() => resume(topic)}>
+                다시 받기
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {message && (
+        <p role={message.ok ? 'status' : 'alert'} className={message.ok ? 'done' : 'error'}>
+          {message.text}
+        </p>
+      )}
+      <p className="note note--left">'관심 없음'을 누른 주제는 보내지 않아요. 다시 받기를 누르면 다음 공지부터 알려드려요.</p>
+    </section>
+  )
+}
+
 function offers(dashboard: Dashboard | null) {
   return (dashboard?.briefing?.items ?? [])
     .filter((item) => item.offerFollow)
@@ -150,9 +196,9 @@ export function Interests() {
             {message.text}
           </p>
         )}
-        <p className="note note--left">'관심 없음'을 누른 주제는 다시 보내지 않아요</p>
-        {data && data.mutedTopics.length > 0 && <p className="note note--left">그만 받는 주제 · {data.mutedTopics.join(', ')}</p>}
       </section>
+
+      {data && <MutedTopics topics={data.mutedTopics} onChanged={refresh} />}
     </Shell>
   )
 }

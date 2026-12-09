@@ -1,8 +1,10 @@
 import type {
   AdminNotice,
+  AiAnswered,
   ApiErrorBody,
   Chat,
   Dashboard,
+  DeliveryBreakdown,
   Device,
   DeviceClass,
   FollowUpKind,
@@ -13,6 +15,7 @@ import type {
   NoticeActionResult,
   NoticePatch,
   NoticeSource,
+  NoticeTemplate,
   Parcel,
   PresenceResult,
   PresenceSignal,
@@ -58,6 +61,8 @@ const household = (id: string) => `/households/${encodeURIComponent(id)}`
 
 export const api = {
   dashboard: (id: string) => request<Dashboard>('GET', `${household(id)}/dashboard`),
+  dismissNotification: (id: string, notificationId: string) =>
+    request<{ id: string; dismissed: boolean }>('DELETE', `${household(id)}/notifications/${encodeURIComponent(notificationId)}`),
 
   listNotices: () => request<{ items: Notice[] }>('GET', '/admin/notices'),
   registerNotice: (source: NoticeSource, content: string | File) => {
@@ -74,6 +79,15 @@ export const api = {
     request<{ items: Inquiry[] }>('GET', state ? `/admin/inquiries?state=${encodeURIComponent(state)}` : '/admin/inquiries'),
   answerInquiry: (inquiryId: string, answer: string) =>
     request<Inquiry>('PUT', `/admin/inquiries/${encodeURIComponent(inquiryId)}/answer`, { answer }),
+  suggestContinuation: (template: NoticeTemplate, title: string, body: string) =>
+    request<{ suggestion: string | null }>('POST', '/admin/notices/continuation', { template, title, body }),
+  previewDelivery: (noticeId: string, revision: number, changes?: NoticePatch) =>
+    request<{ noticeId: string; revision: number; breakdown: DeliveryBreakdown }>(
+      'POST',
+      `/admin/notices/${encodeURIComponent(noticeId)}/delivery-preview`,
+      changes ? { revision, changes } : { revision },
+    ),
+  aiAnswered: () => request<AiAnswered>('GET', '/admin/inquiries/ai-answered'),
   publishNotice: (noticeId: string, revision: number) =>
     request<PublishResult>('POST', `/admin/notices/${encodeURIComponent(noticeId)}/publish`, { revision }),
   batchPublish: (notices: { noticeId: string; revision: number }[]) =>
@@ -102,6 +116,8 @@ export const api = {
 
   interests: (id: string) => request<{ items: Interest[]; mutedTopics: string[] }>('GET', `${household(id)}/interests`),
   addInterest: (id: string, text: string) => request<Interest>('POST', `${household(id)}/interests`, { text }),
+  unmuteTopic: (id: string, topic: string) =>
+    request<{ topic: string; applied: boolean; mutedTopics: string[] }>('DELETE', `${household(id)}/muted-topics/${encodeURIComponent(topic)}`),
   proposal: (id: string, proposalId: string) =>
     request<Proposal>('GET', `${household(id)}/proposals/${encodeURIComponent(proposalId)}`),
   decide: (id: string, proposalId: string, action: ProposalAction) =>
@@ -109,6 +125,7 @@ export const api = {
   followUp: (id: string, proposalId: string, device: string, kind: FollowUpKind, accepted: boolean) =>
     request<Proposal>('POST', `${household(id)}/proposals/${encodeURIComponent(proposalId)}/follow-ups`, { device, kind, accepted }),
 
+  resetDemo: () => request<{ reset: boolean; now: string }>('POST', '/demo/reset'),
   getClock: () => request<{ now: string }>('GET', '/demo/clock'),
   setClock: (now: string) => request<{ now: string }>('PUT', '/demo/clock', { now }),
   clearNotifications: (id: string) => request<{ removed: number }>('DELETE', `/demo${household(id)}/notifications`),

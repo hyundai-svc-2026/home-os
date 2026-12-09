@@ -22,6 +22,22 @@ describe('api client', () => {
     expect(form.get('text')).toBe('부녀회 바자회 참가자 모집')
   })
 
+  it('encodes topic and notification ids in the path and sends only the revision when nothing changed', async () => {
+    const topic = `/households/103-804/muted-topics/${encodeURIComponent('어린이 프로그램')}`
+    const calls = mockApi([
+      { method: 'DELETE', path: topic, body: { topic: '어린이 프로그램', applied: true, mutedTopics: [] } },
+      { method: 'DELETE', path: '/households/103-804/notifications/briefing-2026-12-09', body: { id: 'briefing-2026-12-09', dismissed: true } },
+      { method: 'POST', path: '/admin/notices/N-009/delivery-preview', body: { noticeId: 'N-009', revision: 1, breakdown: { immediate: 1, briefing: 1, board: 1 } } },
+    ])
+
+    await api.unmuteTopic('103-804', '어린이 프로그램')
+    await api.dismissNotification('103-804', 'briefing-2026-12-09')
+    await api.previewDelivery('N-009', 1)
+
+    expect(calls.map((call) => call.path)).toEqual([topic, '/households/103-804/notifications/briefing-2026-12-09', '/admin/notices/N-009/delivery-preview'])
+    expect(calls[2].body).toBe(JSON.stringify({ revision: 1 }))
+  })
+
   it('turns the backend error format into an ApiError', async () => {
     mockApi([
       {

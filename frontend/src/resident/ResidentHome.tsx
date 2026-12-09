@@ -5,6 +5,7 @@ import { api } from '../api/client'
 import type { Dashboard, ResidentNotification } from '../api/types'
 import { HOUSEHOLD } from '../demo/scenario'
 import { dayTag, formatLongDate, formatSlashDate, formatTime, relativeDay } from '../lib/format'
+import { announceChange } from '../lib/refreshChannel'
 import { usePolling } from '../lib/usePolling'
 import { DeviceOverview } from './DeviceOverview'
 import { AlertStack, BriefingAlert, HomeAlert } from './HomeAlerts'
@@ -12,7 +13,6 @@ import { InfoRow, type InfoStatus } from './InfoRow'
 import { SectionHeader, HomeHeader, Shell } from './Shell'
 import { useResidentNotice } from './useResidentNotice'
 
-const DISMISSED_KEY = 'home-os.dismissed'
 const KIND_ORDER: ResidentNotification['kind'][] = ['제안', '결과', '즉시', '장소']
 const DONG = HOUSEHOLD.split('-')[0]
 
@@ -28,30 +28,29 @@ function householdLabel(id: string) {
   return `${dong}동 ${ho}호`
 }
 
-function readDismissed(): string[] {
-  try {
-    const stored: unknown = JSON.parse(sessionStorage.getItem(DISMISSED_KEY) ?? '[]')
-    return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []
-  } catch {
-    return []
+function useDismiss(refresh: () => void) {
+  const [hidden, setHidden] = useState<string[]>([])
+  const [failed, setFailed] = useState(false)
+  const dismiss = async (ids: string[]) => {
+    setFailed(false)
+    setHidden((current) => [...new Set([...current, ...ids])])
+    const results = await Promise.allSettled(ids.map((id) => api.dismissNotification(HOUSEHOLD, id)))
+    const kept = ids.filter((_, index) => results[index].status === 'rejected')
+    if (kept.length > 0) {
+      setHidden((current) => current.filter((id) => !kept.includes(id)))
+      setFailed(true)
+    }
+    refresh()
+    announceChange()
   }
+  return { hidden, failed, dismiss }
 }
 
-function useDismissed() {
-  const [dismissed, setDismissed] = useState<string[]>(readDismissed)
-  const dismiss = (ids: string[]) => {
-    const next = [...new Set([...dismissed, ...ids])]
-    sessionStorage.setItem(DISMISSED_KEY, JSON.stringify(next))
-    setDismissed(next)
-  }
-  return { dismissed, dismiss }
-}
-
-function visibleNotifications(data: Dashboard, dismissed: string[]): ResidentNotification[] {
+function visibleNotifications(data: Dashboard, hidden: string[]): ResidentNotification[] {
   const seen = new Set<string>()
   const ordered = [...data.notifications].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
   return ordered.filter((item) => {
-    if (dismissed.includes(item.id)) return false
+    if (hidden.includes(item.id)) return false
     const key = item.kind === '제안' || item.kind === '결과' ? `proposal-${item.sourceId}` : item.id
     if (seen.has(key)) return false
     seen.add(key)
@@ -256,8 +255,8 @@ function DevicesNow() {
 
 export function ResidentHome() {
   const load = useCallback(() => api.dashboard(HOUSEHOLD), [])
-  const { data, error } = usePolling(load)
-  const { dismissed, dismiss } = useDismissed()
+  const { data, error, refresh } = usePolling(load)
+  const { hidden, failed, dismiss } = useDismiss(refresh)
 
   const header = <HomeHeader date={data ? formatLongDate(data.asOf) : ''} household={householdLabel(HOUSEHOLD)} />
   if (!data) {
@@ -272,11 +271,11 @@ export function ResidentHome() {
     )
   }
 
-  const notifications = visibleNotifications(data, dismissed)
-  const briefingKey = data.briefing ? `briefing-${data.briefing.date}` : null
-  const showBriefingAlert = notifications.length > 0 && briefingKey !== null && (data.briefing?.items.length ?? 0) > 0 && !dismissed.includes(briefingKey)
+  const notifications = visibleNotifications(data, hidden)
+  const briefing = data.briefing
+  const showBriefingAlert = notifications.length > 0 && briefing !== null && briefing.items.length > 0 && !briefing.dismissed && !hidden.includes(briefing.id)
   const alerts = notifications.map((item) => ({ key: item.id, node: <HomeAlert item={item} data={data} onClose={() => dismiss([item.id])} /> }))
-  if (showBriefingAlert) alerts.push({ key: briefingKey, node: <BriefingAlert data={data} onClose={() => dismiss([briefingKey])} /> })
+  if (showBriefingAlert) alerts.push({ key: briefing.id, node: <BriefingAlert data={data} onClose={() => dismiss([briefing.id])} /> })
   const hasPlace = notifications.some((item) => item.kind === '장소')
   const hasProposal = notifications.some((item) => item.kind === '제안' || item.kind === '결과')
 
@@ -285,6 +284,11 @@ export function ResidentHome() {
       {alerts.length > 0 ? (
         <>
           <AlertStack alerts={alerts} onClear={() => dismiss(alerts.map((alert) => alert.key))} />
+          {failed && (
+            <p role="alert" className="error">
+              알림을 닫지 못했어요. 잠시 뒤 다시 눌러 주세요.
+            </p>
+          )}
           {hasPlace && <p className="note">출입 기록은 알림 판단에만 쓰고 저장하지 않아요</p>}
           {hasProposal && <DevicesNow />}
           <Today data={data} />

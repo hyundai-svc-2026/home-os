@@ -1,10 +1,47 @@
-import { useEffect, useState, type DragEvent, type FormEvent } from 'react'
+import { useEffect, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { api } from '../api/client'
 import type { NoticeSource } from '../api/types'
 import { sourceOf } from './draft'
 import { CLOSING, GREETING, TEMPLATES, clearDraft, composeText, loadDraft, saveDraft, type ComposeDraft } from './templates'
 
 const SOURCES: NoticeSource[] = ['글', '사진', 'PDF']
+
+export const SUGGEST_DELAY_MS = 800
+
+type Suggestion = { key: string; text: string }
+
+const draftKey = (draft: ComposeDraft) => JSON.stringify([draft.template, draft.title, draft.body])
+
+function useContinuation(draft: ComposeDraft, enabled: boolean) {
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(null)
+  const [failed, setFailed] = useState(false)
+  const key = draftKey(draft)
+  const empty = !draft.title.trim() && !draft.body.trim()
+
+  useEffect(() => {
+    if (!enabled || empty) return
+    let active = true
+    const timer = window.setTimeout(() => {
+      api.suggestContinuation(draft.template, draft.title, draft.body).then(
+        ({ suggestion: text }) => {
+          if (!active) return
+          setFailed(false)
+          setSuggestion(text ? { key, text } : null)
+        },
+        () => {
+          if (active) setFailed(true)
+        },
+      )
+    }, SUGGEST_DELAY_MS)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [enabled, empty, key, draft.template, draft.title, draft.body])
+
+  const current = enabled && suggestion?.key === key ? suggestion.text : null
+  return { suggestion: current, failed: enabled && !empty && failed }
+}
 
 const ACCEPT: Record<Exclude<NoticeSource, '글'>, string> = {
   사진: 'image/jpeg,image/png',
@@ -44,6 +81,17 @@ export function NoticeComposer({ onRegistered }: { onRegistered: (id: string) =>
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => saveDraft(localStorage, draft), [draft])
+  const { suggestion, failed } = useContinuation(draft, source === '글' && !busy)
+
+  const acceptSuggestion = () => {
+    if (suggestion) setDraft({ ...draft, body: draft.body + suggestion })
+  }
+
+  const onBodyKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Tab' || event.shiftKey || !suggestion) return
+    event.preventDefault()
+    acceptSuggestion()
+  }
 
   const template = TEMPLATES.find((item) => item.name === draft.template)!
   const ready = source === '글' ? draft.title.trim() !== '' && draft.body.trim() !== '' : file !== null
@@ -137,8 +185,22 @@ export function NoticeComposer({ onRegistered }: { onRegistered: (id: string) =>
             rows={6}
             value={draft.body}
             onChange={(event) => setDraft({ ...draft, body: event.target.value })}
+            onKeyDown={onBodyKey}
             placeholder={template.hint}
+            aria-describedby="notice-suggestion"
           />
+          <div id="notice-suggestion" className="composer__suggestion" aria-live="polite">
+            {suggestion ? (
+              <>
+                <span className="composer__suggestion-text">{suggestion.trim()}</span>
+                <button type="button" className="admin-button admin-button--secondary" onClick={acceptSuggestion}>
+                  <kbd>Tab</kbd> 이어 쓰기
+                </button>
+              </>
+            ) : (
+              failed && <span className="admin__hint">AI 이어 쓰기 제안을 받지 못했어요. 그대로 계속 쓰셔도 돼요.</span>
+            )}
+          </div>
           <div className="composer__fixed">
             <span className="template-badge">템플릿</span>
             <p>{CLOSING}</p>
