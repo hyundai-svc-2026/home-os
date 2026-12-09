@@ -40,6 +40,7 @@ export function Assistant() {
   const [params, setParams] = useSearchParams()
   const [entries, setEntries] = useState<ChatEntry[]>([])
   const [history, setHistory] = useState<Chat[]>([])
+  const [askedIds, setAskedIds] = useState<string[]>([])
   const [step, setStep] = useState<Step>('start')
   const [busy, setBusy] = useState(false)
   const [placeholder, setPlaceholder] = useState('메시지를 입력하세요')
@@ -69,6 +70,7 @@ export function Assistant() {
     setEntries((items) => [...items, { id: nextId(), from: 'me', body: question }, pending])
     try {
       const chat = await api.ask(HOUSEHOLD, question)
+      setAskedIds((ids) => [...ids, chat.id])
       setEntries((items) => [...items.filter((item) => item.id !== pending.id), answerEntries(chat, groundName)[1]])
     } catch (reason) {
       setEntries((items) => [
@@ -156,7 +158,7 @@ export function Assistant() {
 
   const all: ChatEntry[] = [
     { id: 'intro', from: 'bot', body: `${householdLabel(HOUSEHOLD)}님, 무엇을 도와드릴까요?` },
-    ...history.flatMap((chat) => answerEntries(chat, groundName)),
+    ...history.filter((chat) => !askedIds.includes(chat.id)).flatMap((chat) => answerEntries(chat, groundName)),
     ...entries,
   ]
 

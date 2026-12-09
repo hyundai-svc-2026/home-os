@@ -1,7 +1,7 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Chat } from '../api/types'
 import { mockApi } from '../test/fetchMock'
 import { calmDashboard } from '../test/fixtures'
@@ -65,5 +65,29 @@ describe('Assistant', () => {
 
     expect(await screen.findByText('관리사무소에 문의를 전달했습니다')).toBeInTheDocument()
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+
+  it('shows the home question once when the history loads after it was sent', async () => {
+    mockApi([
+      {
+        method: 'GET',
+        path: '/households/103-804/chat',
+        body: { items: [] },
+        respond: async (sent) => {
+          await vi.waitFor(() => expect(sent.some((call) => call.method === 'POST')).toBe(true))
+          return { items: [forwarded] }
+        },
+      },
+      { method: 'POST', path: '/households/103-804/chat', status: 201, body: forwarded },
+    ])
+    const router = createMemoryRouter([{ path: '/assistant', element: <Assistant /> }], {
+      initialEntries: [`/assistant?q=${encodeURIComponent(forwarded.question)}`],
+    })
+    render(<RouterProvider router={router} />)
+
+    expect(await screen.findByText('관리사무소에 문의를 전달했습니다')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText(forwarded.question)).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(screen.getAllByText(forwarded.question)).toHaveLength(1)
   })
 })
