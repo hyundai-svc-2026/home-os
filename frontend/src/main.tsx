@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { AdminPage } from './admin/AdminPage'
 import { DemoPanel } from './demo/DemoPanel'
+import { Assistant } from './resident/Assistant'
 import { BoardBefore } from './resident/BoardBefore'
 import { Devices } from './resident/Devices'
 import { Interests } from './resident/Interests'
@@ -20,6 +21,7 @@ const router = createBrowserRouter([
   { path: '/interests', element: <Interests /> },
   { path: '/devices', element: <Devices /> },
   { path: '/before', element: <BoardBefore /> },
+  { path: '/assistant', element: <Assistant /> },
   { path: '/admin', element: <AdminPage /> },
   { path: '/demo', element: <DemoPanel /> },
 ])
