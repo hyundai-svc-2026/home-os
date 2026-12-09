@@ -9,7 +9,7 @@ from ..agent.service import ClaudeAgent, FixtureAgent, utterance_key
 from ..mock_data import load_dataset
 from ..rag.ports import Evidence, RagPort
 from ..rag.service import ClaudeRag, EvidenceIndex, FixtureRag
-from .common import as_kst, conflict, not_found, stamp
+from .common import KST, as_kst, conflict, not_found, stamp
 from .devices import DeviceService
 from .notices import NoticeService
 
@@ -35,9 +35,11 @@ class DemoState:
         self.evidence = EvidenceIndex()
         self.inquiry_contexts: dict[str, str | None] = {}
         self.inquiry_questions: dict[str, list[str]] = {}
+        self.event_receipts: dict[str, dict] = {}
         self._monotonic_clock = monotonic_clock
         self._ids: dict[str, int] = {}
         self._base_clock = as_kst(seed["clock"]["now"])
+        self._base_wall = datetime.now(KST)
         self._base_monotonic = self._monotonic_clock()
         self._last_tick = self._base_clock
         self.notices = NoticeService(self)
@@ -61,8 +63,16 @@ class DemoState:
     def set_clock(self, now: datetime) -> datetime:
         self.tick()
         self._base_clock = as_kst(now)
+        self._base_wall = datetime.now(KST)
         self._base_monotonic = self._monotonic_clock()
         return self.tick()
+
+    def restore_clock(self, at: datetime, wall_at: datetime) -> None:
+        self._base_wall = datetime.now(KST)
+        elapsed = max(timedelta(0), self._base_wall - wall_at)
+        self._base_clock = at + timedelta(seconds=int(elapsed.total_seconds()))
+        self._base_monotonic = self._monotonic_clock()
+        self._last_tick = self._base_clock
 
     def household(self, household_id: str) -> dict:
         if household_id not in self.households:

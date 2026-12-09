@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta
+import os
 from typing import TYPE_CHECKING
 
+from .hardware import mapping_signature
 from .common import DemoError, add_months, as_kst, conflict, invalid, not_found, stamp
 
 if TYPE_CHECKING:
@@ -23,6 +25,9 @@ def device_names(devices: list[dict]) -> str:
 class DeviceService:
     def __init__(self, state: "DemoState"):
         self.state = state
+        self.mode = os.getenv("DEVICE_MODE", "mock").strip().lower() or "mock"
+        if self.mode not in {"mock", "real"}:
+            raise ValueError("DEVICE_MODE must be mock or real.")
         self.proposals: dict[str, dict] = {}
         self.failed_devices: set[str] = set()
         self.outage_checks: set[tuple[str, str, int, str]] = set()
@@ -30,6 +35,7 @@ class DeviceService:
         self.absence_checked: set[tuple[str, int]] = set()
         self.trips: dict[str, int] = {}
         self.away_readings: dict[tuple[str, str], tuple[str, float | None]] = {}
+        self.last_polled: dict[str, datetime] = {}
 
     def get_device(self, household: dict, device_id: str) -> dict:
         device = next((device for device in household["devices"] if device["id"] == device_id), None)
@@ -38,6 +44,8 @@ class DeviceService:
         return device
 
     def update_device(self, device: dict, action: str, classification: str | None, enabled: bool | None) -> dict:
+        if any(item.get("_running", {}).get("device") == device["id"] for item in self.proposals.values()):
+            raise conflict("기기 명령을 확인하는 중입니다.")
         if action == "분류":
             if classification is None or enabled is not None:
                 raise invalid("class", "기기 분류를 선택해 주세요.")
@@ -60,7 +68,7 @@ class DeviceService:
     def _safe(self, device: dict, command: str) -> bool:
         if device["protected"] or device["class"] == "상시 가동" or device["state"] == "건드리지 않음":
             return False
-        return command == "off" or device["class"] == "일반"
+        return command == "off" or (device["class"] == "일반" and not (self.mode == "real" and device["id"] == "plug-A"))
 
     def _new_proposal(
         self, household: dict, trigger: str, targets: list[dict], excluded: list[dict],
@@ -104,16 +112,22 @@ class DeviceService:
             "result": None, "resultAt": None, "stepResults": [],
             "_selected": None, "_warning": False, "_off_done": False, "_expired": False,
             "_outage": outage, "_execute_at": None,
+            "_mode": self.mode,
+            "_mapping": mapping_signature() if self.mode == "real" else None,
         }
         self.proposals[proposal["id"]] = proposal
         self.state.notify(household["id"], proposal["id"], "제안", message, now)
         return proposal
 
-    def depart(self, household: dict, trigger: str, now: datetime) -> dict | None:
+    def depart(self, household: dict, trigger: str, now: datetime, *, ready: bool = True) -> dict | None:
         if household["presence"]["state"] == "외출 중":
             return None
         household["presence"] = {"state": "외출 중", "since": stamp(now)}
         self.trips[household["id"]] = self.trips.get(household["id"], 0) + 1
+        if not ready:
+            for device in household["devices"]:
+                self.away_readings.pop((household["id"], device["id"]), None)
+            return None
         targets, excluded, unknown = [], [], []
         threshold = self.state.settings["proposal"]["highPowerWatts"]
         for device in household["devices"]:
@@ -144,10 +158,10 @@ class DeviceService:
                     and proposal["trigger"] == "귀가 준비"):
                 self._finish(proposal, "실행 안 함", now)
 
-    def arrive(self, household: dict, place: str, now: datetime) -> dict | None:
+    def arrive(self, household: dict, place: str, now: datetime, *, ready: bool = True) -> dict | None:
         self.state.notices.place_alert(household, place, now)
         key = (household["id"], self.trips.get(household["id"], 0))
-        if household["presence"]["state"] != "외출 중" or key in self.arrival_checked:
+        if not ready or household["presence"]["state"] != "외출 중" or key in self.arrival_checked:
             return None
         targets, excluded = [], []
         for device in household["devices"]:
@@ -162,14 +176,14 @@ class DeviceService:
             return self._new_proposal(household, "귀가 준비", targets, excluded, now, command="on")
         return None
 
-    def observe_external(self, household: dict, device_id: str, switch: str, power: float, now: datetime) -> None:
+    def observe_external(self, household: dict, device_id: str, switch: str, power: float | None, now: datetime) -> None:
         device = self.get_device(household, device_id)
         threshold = self.state.settings["presence"]["powerChangeWatts"]
         baseline_switch, baseline_power = self.away_readings.get(
             (household["id"], device_id), (device["switch"], device["power"])
         )
         changed = baseline_switch != switch or (
-            baseline_power is not None and abs(power - baseline_power) >= threshold
+            power is not None and baseline_power is not None and abs(power - baseline_power) >= threshold
         )
         device.update(switch=switch, power=power)
         if changed and household["presence"]["state"] == "외출 중":
@@ -241,16 +255,17 @@ class DeviceService:
 
     def _finish(self, proposal: dict, status: str, now: datetime, error: str | None = None, message: str | None = None) -> None:
         proposal.update(state=status, actions=[], result=error, resultAt=stamp(now))
+        proposal.pop("_running", None)
         if message:
             self.state.notify(proposal["household"], proposal["id"], "결과", message, now)
 
-    def _execute(self, proposal: dict, command: str, now: datetime, final: bool) -> bool:
+    def command_targets(self, proposal: dict, command: str, now: datetime) -> list[dict]:
         household = self.state.household(proposal["household"])
         allowed = {"off", "on"} if proposal["_outage"] else {"on"} if proposal["trigger"] == "귀가 준비" else {"off"}
         failure_status = "다시 켜기 실패" if proposal["_outage"] and command == "on" else "차단 실패"
         if proposal["_selected"] != "승인" or command not in allowed:
             self._finish(proposal, failure_status, now, "RULE_BLOCKED", "기기 안전 규칙에 따라 명령을 실행하지 않았습니다.")
-            return False
+            return []
 
         steps = [item for item in proposal["steps"] if item["command"] == command]
         if proposal["_outage"] and command == "on":
@@ -259,29 +274,43 @@ class DeviceService:
         devices = [self.get_device(household, step["device"]) for step in steps]
         if not devices or any(not self._safe(device, command) for device in devices):
             self._finish(proposal, failure_status, now, "RULE_BLOCKED", "기기 안전 규칙에 따라 명령을 실행하지 않았습니다.")
-            return False
+            return []
+        return devices
 
-        successful, failed = [], []
+    def _execute(self, proposal: dict, command: str, now: datetime, final: bool) -> bool:
+        household = self.state.household(proposal["household"])
+        devices = self.command_targets(proposal, command, now)
+        if not devices:
+            return False
+        mocked_failures = {item.strip() for item in os.getenv("DEVICE_MOCK_FAIL", "").split(",")}
         for device in devices:
-            error = "NOT_CONFIRMED" if device["id"] in self.failed_devices and device["switch"] != command else None
-            if error:
-                failed.append(device)
-            else:
+            failed = device["switch"] != command and device["id"] in (self.failed_devices | mocked_failures)
+            if not failed:
                 if device["switch"] != command:
                     power = 0.0 if command == "off" else (device["lastPower"] or 0.0)
                     device.update(switch=command, power=power)
                 if household["presence"]["state"] == "외출 중":
                     self.away_readings[(household["id"], device["id"])] = (device["switch"], device["power"])
-                successful.append(device)
             proposal["stepResults"].append({
-                "device": device["id"], "command": command, "confirmed": error is None, "error": error, "at": stamp(now),
+                "device": device["id"], "command": command, "confirmed": not failed,
+                "error": "NOT_CONFIRMED" if failed else None, "at": stamp(now),
             })
+        return self.complete_phase(proposal, command, now, final)
 
+    def complete_phase(self, proposal: dict, command: str, now: datetime, final: bool) -> bool:
+        household = self.state.household(proposal["household"])
+        successful, failed = [], []
+        phase_results = [entry for entry in proposal["stepResults"] if entry["command"] == command]
+        for entry in phase_results:
+            device = self.get_device(household, entry["device"])
+            (successful if entry["confirmed"] else failed).append(device)
         if failed:
             failure_message = f"{device_names(failed)} 상태를 확인하지 못했습니다."
             if successful:
                 failure_message += f" {device_names(successful)} 상태는 확인했습니다."
-            self._finish(proposal, failure_status, now, "NOT_CONFIRMED", failure_message)
+            failure_status = "다시 켜기 실패" if proposal["_outage"] and command == "on" else "차단 실패"
+            error = next(entry["error"] for entry in phase_results if not entry["confirmed"])
+            self._finish(proposal, failure_status, now, error, failure_message)
             return False
         if final:
             names = device_names(successful)
@@ -318,16 +347,17 @@ class DeviceService:
             if proposal["noticeId"] != notice.id or proposal["state"] not in {"승인 대기", "예약됨"}:
                 continue
             _, index, original_off, _ = proposal["_outage"]
+            started = proposal["_off_done"] or bool(proposal["stepResults"]) or bool(proposal.get("_running"))
             schedules = notice.judgments[proposal["household"]]["mySchedules"]
             if notice.live["type"] != "정전 점검" or index >= len(schedules):
-                if not proposal["_off_done"]:
+                if not started:
                     self._finish(proposal, "실행 안 함", now)
                 continue
             _, off, on = self._outage_times(schedules[index])
-            if off <= now and not proposal["_off_done"]:
+            if off <= now and not started:
                 self._finish(proposal, "실행 안 함", now)
                 continue
-            if proposal["_off_done"]:
+            if started:
                 off = original_off
             else:
                 proposal["expiresAt"] = stamp(off)
@@ -345,6 +375,10 @@ class DeviceService:
     def _schedule_checks(self, household: dict, now: datetime) -> None:
         if household["presence"]["state"] != "외출 중":
             return
+        if self.mode == "real":
+            last = self.last_polled.get(household["id"])
+            if last is None or abs(now - last) > timedelta(minutes=self.state.settings["presence"]["pollMinutes"]):
+                return
         since = as_kst(household["presence"]["since"])
         targets = [item for item in household["devices"] if item["switch"] == "on" and self._safe(item, "on")]
         key = (household["id"], self.trips.get(household["id"], 0))
@@ -376,11 +410,13 @@ class DeviceService:
             self._schedule_checks(household, now)
         for proposal in self.proposals.values():
             expires = as_kst(proposal["expiresAt"])
-            if proposal["state"] == "승인 대기" and now >= expires:
+            if proposal["state"] in {"승인 대기", "승인됨", "예약됨"} and proposal.get("_mode", "mock") != self.mode:
+                self._finish(proposal, "실행 안 함", now, "DEVICE_MODE_CHANGED", "기기 모드 변경으로 제안을 종료했습니다.")
+            elif proposal["state"] == "승인 대기" and now >= expires:
                 self._mute(proposal, expires)
                 proposal["_expired"] = True
                 self._finish(proposal, "실행 안 함", expires)
-            elif proposal["state"] == "승인됨" and now >= proposal["_execute_at"]:
+            elif self.mode == "mock" and proposal["state"] == "승인됨" and now >= proposal["_execute_at"]:
                 self._execute(proposal, proposal["steps"][0]["command"], now, final=True)
             elif proposal["state"] == "예약됨":
                 _, _, off, on = proposal["_outage"]
@@ -395,8 +431,8 @@ class DeviceService:
                         f"곧 {names}{particle(names, '을', '를')} 끕니다.", warn,
                     )
                     proposal["_warning"] = True
-                if now >= off and not proposal["_off_done"]:
+                if self.mode == "mock" and now >= off and not proposal["_off_done"]:
                     proposal["actions"] = []
                     proposal["_off_done"] = self._execute(proposal, "off", off, final=False)
-                if now >= on and proposal["state"] == "예약됨" and proposal["_off_done"]:
+                if self.mode == "mock" and now >= on and proposal["state"] == "예약됨" and proposal["_off_done"]:
                     self._execute(proposal, "on", on, final=True)

@@ -1,7 +1,8 @@
+from hashlib import sha256
 from pathlib import PureWindowsPath
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
@@ -9,11 +10,14 @@ from .agent.claude import ClaudeError
 from .agent.ports import NoticeInput
 from .agent.schemas import NoticeType, Topic
 from .request_state import lock_demo, transaction
+from .services import hardware
 from .services.common import DemoError, as_kst, conflict, invalid, not_found, stamp
 from .services.demo import DemoState
 
-router = APIRouter(dependencies=[Depends(lock_demo)])
+router = APIRouter(dependencies=[Depends(lock_demo, scope="function")])
 ai_router = APIRouter()
+iot_router = APIRouter()
+EventKey = Annotated[str | None, Header(alias="Idempotency-Key", min_length=1, max_length=128)]
 SOURCE_FORMATS = {"사진": {"image/jpeg", "image/png"}, "PDF": {"application/pdf"}}
 MEDIA_SIGNATURES = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG\r\n\x1a\n", "application/pdf": b"%PDF-"}
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -121,6 +125,11 @@ class DevicePatch(Body):
     action: Literal["분류", "온보딩 건너뛰기", "귀가 전 켜기"]
     classification: Literal["발열", "상시 가동", "일반", "미분류"] | None = Field(default=None, alias="class")
     enabled: StrictBool | None = None
+
+
+class SimulatedReading(Body):
+    switch: Literal["on", "off"] | None = None
+    power: Annotated[float, Field(ge=0, allow_inf_nan=False, strict=True)] | None = None
 
 
 class ProposalDecision(Body):
@@ -314,41 +323,79 @@ def pick_up_parcel(request: Request, household: str, parcelId: str) -> dict:
     return demo(request).pick_up_parcel(household, parcelId)
 
 
-@router.post("/presence-events", tags=["시연 조작"])
-def presence_event(request: Request, body: PresenceEvent) -> dict:
-    state = demo(request)
-    household = state.household(body.household)
-    proposal = state.devices.depart(household, body.signal, state.now())
-    return {"presence": household["presence"], "proposalId": proposal["id"] if proposal else None}
+async def accept_event(
+    request: Request, household_id: str, signal: str, place: str | None = None, key: str | None = None,
+) -> dict:
+    fingerprint = sha256(repr((household_id, signal, place)).encode()).hexdigest()
+    async with request.app.state.iot_lock:
+        async with transaction(request) as state:
+            household = state.household(household_id)
+            if key and key in state.event_receipts:
+                receipt = state.event_receipts[key]
+                if receipt["fingerprint"] != fingerprint:
+                    raise conflict("이미 다른 입력에서 사용한 재전송 키입니다.")
+                return receipt["response"]
+            if signal == "카드키" and state.places[place]["dong"] != household["dong"]:
+                raise invalid("place", "세대의 공동현관 지점과 일치하지 않습니다.")
+            needs_reading = signal != "카드키" and (
+                (signal == "입차") == (household["presence"]["state"] == "외출 중")
+            )
+            should_read = state.devices.mode == "real" and needs_reading
+            device_ids = [item["id"] for item in household["devices"]]
+        readings = await run_in_threadpool(hardware.read_devices, device_ids) if should_read else None
+        async with transaction(request) as state:
+            now = state.now()
+            household = state.household(household_id)
+            ready = not should_read or hardware.apply_readings(state.devices, household, readings, now)
+            proposal = None
+            if signal == "카드키":
+                state.devices.return_home(household, now)
+                state.notices.place_alert(household, place, now)
+            elif signal == "입차":
+                proposal = state.devices.arrive(household, place, now, ready=ready)
+            else:
+                proposal = state.devices.depart(household, signal, now, ready=ready)
+            response = {"presence": household["presence"].copy(), "proposalId": proposal["id"] if proposal else None}
+            if key:
+                state.new_id("IO")
+                state.event_receipts[key] = {"fingerprint": fingerprint, "response": response, "sequence": state._ids["IO"]}
+                if len(state.event_receipts) > 512:
+                    oldest = min(state.event_receipts, key=lambda item: state.event_receipts[item]["sequence"])
+                    del state.event_receipts[oldest]
+            return response
 
 
-@router.post("/access-events", tags=["IoT 시연 입력"])
-def access_event(request: Request, body: AccessEvent) -> dict:
-    state = demo(request)
-    household = state.household(body.household)
-    if state.places[body.place]["dong"] != household["dong"]:
-        raise invalid("place", "세대의 공동현관 지점과 일치하지 않습니다.")
-    now = state.now()
-    state.devices.return_home(household, now)
-    state.notices.place_alert(household, body.place, now)
-    return {"presence": household["presence"], "proposalId": None}
+@iot_router.post("/presence-events", tags=["시연 조작"])
+async def presence_event(request: Request, body: PresenceEvent) -> dict:
+    return await accept_event(request, body.household, body.signal)
 
 
-@router.post("/vehicle-events", tags=["IoT 시연 입력"])
-def vehicle_event(request: Request, body: VehicleEvent) -> dict:
-    state = demo(request)
-    household = state.household(body.household)
-    now = state.now()
-    if body.direction == "출차":
-        proposal = state.devices.depart(household, "출차", now)
-    else:
-        proposal = state.devices.arrive(household, body.place, now)
-    return {"presence": household["presence"], "proposalId": proposal["id"] if proposal else None}
+@iot_router.post("/access-events", tags=["IoT 시연 입력"])
+async def access_event(request: Request, body: AccessEvent, key: EventKey = None) -> dict:
+    return await accept_event(request, body.household, "카드키", body.place, key)
 
 
-@router.get("/households/{household}/devices", tags=["기기"])
-def list_devices(request: Request, household: str) -> dict:
-    return {"items": demo(request).household(household)["devices"]}
+@iot_router.post("/vehicle-events", tags=["IoT 시연 입력"])
+async def vehicle_event(request: Request, body: VehicleEvent, key: EventKey = None) -> dict:
+    return await accept_event(request, body.household, body.direction, body.place, key)
+
+
+@iot_router.get("/households/{household}/devices", tags=["기기"], responses={503: {}})
+async def list_devices(request: Request, household: str) -> dict:
+    async with request.app.state.iot_lock:
+        async with transaction(request) as state:
+            resident = state.household(household)
+            if state.devices.mode == "mock":
+                return {"items": resident["devices"]}
+            device_ids = [item["id"] for item in resident["devices"]]
+        readings = await run_in_threadpool(hardware.read_devices, device_ids)
+        async with transaction(request) as state:
+            resident = state.household(household)
+            ready = hardware.apply_readings(state.devices, resident, readings, state.now())
+            items = [item.copy() for item in resident["devices"]]
+        if not ready:
+            raise DemoError(503, "DEVICE_STATUS_UNAVAILABLE", "실기기 상태를 조회할 수 없습니다.")
+        return {"items": items}
 
 
 @router.patch("/households/{household}/devices/{deviceId}", tags=["기기"])
@@ -356,6 +403,21 @@ def update_device(request: Request, household: str, deviceId: str, body: DeviceP
     state = demo(request)
     device = state.devices.get_device(state.household(household), deviceId)
     return state.devices.update_device(device, body.action, body.classification, body.enabled)
+
+
+@router.patch("/demo/households/{household}/devices/{deviceId}", tags=["시연 조작"])
+def simulate_device_reading(request: Request, household: str, deviceId: str, body: SimulatedReading) -> dict:
+    state = demo(request)
+    resident = state.household(household)
+    device = state.devices.get_device(resident, deviceId)
+    if state.devices.mode != "mock":
+        raise DemoError(409, "MOCK_ONLY", "가짜 기기 모드에서만 관측값을 변경할 수 있습니다.")
+    if body.switch is None and body.power is None:
+        raise invalid("body", "전원 상태나 전력값을 입력해 주세요.")
+    switch = body.switch if body.switch is not None else device["switch"]
+    power = body.power if body.power is not None else (0.0 if body.switch == "off" else device["power"])
+    state.devices.observe_external(resident, deviceId, switch, power, state.now())
+    return device
 
 
 @router.get("/households/{household}/proposals/{proposalId}", tags=["기기"])
