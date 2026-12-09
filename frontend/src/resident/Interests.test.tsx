@@ -42,8 +42,34 @@ describe('Interests', () => {
     expect(await screen.findByText('아이 프로그램')).toBeInTheDocument()
     expect(screen.getByText('대화에서 등록했어요')).toBeInTheDocument()
     expect(screen.getByText('요즘 열어 보지 않아서 알림을 잠시 멈췄어요')).toBeInTheDocument()
-    expect(screen.getByText('그만 받는 주제 · 주민 행사')).toBeInTheDocument()
+    const muted = screen.getByRole('region', { name: '그만 받는 주제' })
+    expect(within(muted).getByText('주민 행사')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: '처음 보는 소식' })).not.toBeInTheDocument()
+  })
+
+  it('starts sending a muted topic again', async () => {
+    let muted = ['주민 행사']
+    const calls = mockApi([
+      { method: 'GET', path: '/households/103-804/interests', body: null, respond: () => ({ items: [], mutedTopics: muted }) },
+      { method: 'GET', path: '/households/103-804/dashboard', body: { ...calmDashboard, briefing: null } },
+      {
+        method: 'DELETE',
+        path: `/households/103-804/muted-topics/${encodeURIComponent('주민 행사')}`,
+        body: null,
+        respond: () => {
+          muted = []
+          return { topic: '주민 행사', applied: true, mutedTopics: [] }
+        },
+      },
+    ])
+
+    renderPage()
+    const section = await screen.findByRole('region', { name: '그만 받는 주제' })
+    await userEvent.click(await within(section).findByRole('button', { name: '다시 받기' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent("'주민 행사' 소식을 다시 알려드릴게요")
+    expect(await within(section).findByText('그만 받는 주제가 없어요')).toBeInTheDocument()
+    expect(calls.some((call) => call.method === 'DELETE')).toBe(true)
   })
 
   it('offers a first-seen topic from the briefing', async () => {
