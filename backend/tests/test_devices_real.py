@@ -49,6 +49,43 @@ class RealBase(unittest.TestCase):
         self.st.stop()
 
 
+class TestVirtualRouter(RealBase):
+    """실물 플러그 2대(A, C) + 가상 공유기(B)."""
+
+    def setUp(self):
+        super().setUp()
+        os.environ["SMARTTHINGS_DEVICE_MAP"] = f"plug-A={ST_A},plug-B=virtual,plug-C={ST_C}"
+
+    def test_list_includes_virtual_router(self):
+        r = devices.list_devices()
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(r["devices"][1], {"id": "plug-B", "label": "공유기", "switch": "on",
+                                           "power": None, "protected": True})
+        self.assertEqual([d["id"] for d in r["devices"]][:3], ["plug-A", "plug-B", "plug-C"])
+        self.assertFalse(any("virtual" in path for path in map(str, self.st.commands())))
+
+    def test_status(self):
+        r = devices.get_status("plug-B")
+        self.assertEqual((r["ok"], r["switch"], r["power"], r["error"]), (True, "on", None, None))
+        self.assertIsNotNone(r["readAt"])
+
+    def test_off_is_protected(self):
+        r = devices.set_switch("plug-B", "off")
+        self.assertEqual((r["ok"], r["confirmed"], r["switch"], r["error"]),
+                         (False, False, "on", "PROTECTED"))
+        self.assertEqual(self.st.commands(), [])
+
+    def test_on_succeeds_without_command(self):
+        r = devices.set_switch("plug-B", "on")
+        self.assertEqual((r["ok"], r["confirmed"], r["switch"], r["error"]), (True, True, "on", None))
+        self.assertEqual(self.st.commands(), [])
+
+    def test_virtual_is_refused_for_unprotected_device(self):
+        os.environ["SMARTTHINGS_DEVICE_MAP"] = f"plug-A=virtual,plug-C={ST_C}"
+        self.assertEqual(devices.get_status("plug-A")["error"], "UNKNOWN_DEVICE")
+        self.assertEqual(devices.set_switch("plug-A", "off")["error"], "UNKNOWN_DEVICE")
+
+
 class TestRealList(RealBase):
     def test_list(self):
         r = devices.list_devices()

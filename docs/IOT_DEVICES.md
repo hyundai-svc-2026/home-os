@@ -44,9 +44,11 @@ mock_reset()
    # 값을 실제 스마트싱스 기기 번호로 바꾼다
    ```
 
-   또는 환경 변수 `SMARTTHINGS_DEVICE_MAP="plug-A=<번호>,plug-B=<번호>,plug-C=<번호>"`
+   또는 환경 변수 `SMARTTHINGS_DEVICE_MAP="plug-A=<번호>,plug-B=virtual,plug-C=<번호>"`
 
-3. 실행
+   실물 플러그는 2대(A, C)이며 공유기(B)는 `virtual`로 둔다. 플러그에 컴퓨터(pi-station, pi-guard)가 꽂혀 있으면 먼저 벽 콘센트로 옮긴다. 옮기지 않고 끄면 컴퓨터 전원이 끊긴다
+
+3. 실행 (맥은 기본 `python3`가 3.8이므로 `python3.14`처럼 3.10 이상을 지정한다)
 
    ```sh
    cd backend
@@ -57,7 +59,7 @@ mock_reset()
 
 - 연결하지 않은 기기 번호는 `UNKNOWN_DEVICE`이다. 대응표에 없는 SmartThings 기기는 목록에 `new-xxxxxxxx`로만 나오며 조작할 수 없다
 - 시험 중 다른 기기를 건드리지 않으려면 `SMARTTHINGS_COMMAND_ALLOW=<허용할 기기 번호>`를 함께 준다. 그 밖의 기기에 대한 명령은 보내지 않고 `PROTECTED`
-- 촬영 전 확인: 인수 기준 2(A 끄기 `confirmed: true`, 실제로 꺼짐), 3(B 끄기 `PROTECTED`, 켜진 채)
+- 촬영 전 확인: 인수 기준 2(A 끄기 `confirmed: true`, 실제로 꺼짐), 3(B 끄기 `PROTECTED`. 가상 기기이므로 반환값으로 확인)
 
 ## 3. 라즈베리 파이 송신 (채원)
 
