@@ -261,6 +261,29 @@ def _st_status(st_id, timeout=None):
     return switch, power
 
 
+STATUS_TTL = 5.0     # 조회 결과를 재사용하는 시간(초). SmartThings 호출 한도(429) 방지
+STATUS_STALE = 30.0  # 조회가 실패하면 이 시간 안의 마지막 값을 대신 쓴다
+_status_cache = {}   # SmartThings 기기 번호 -> (읽은 시각, (switch, power))
+
+
+def _st_status_cached(st_id):
+    """get_status 전용. 화면이 자주 조회해도 SmartThings 에는 STATUS_TTL 마다 한 번만 묻는다."""
+    now = time.monotonic()
+    with _lock:
+        hit = _status_cache.get(st_id)
+    if hit and now - hit[0] < STATUS_TTL:
+        return hit[1]
+    try:
+        value = _st_status(st_id)
+    except _DeviceError as e:
+        if e.code == "NO_RESPONSE" and hit and now - hit[0] < STATUS_STALE:
+            return hit[1]
+        raise
+    with _lock:
+        _status_cache[st_id] = (time.monotonic(), value)
+    return value
+
+
 def _st_list():
     items, url = [], f"{_api()}/devices"
     for _ in range(50):  # 페이지 수 상한
@@ -412,7 +435,7 @@ def get_status(device_id):
             v = _virtual_state(device_id)
             switch, power = v["switch"], v["power"]
         else:
-            switch, power = _st_status(st_id)
+            switch, power = _st_status_cached(st_id)
         return {"ok": True, "id": device_id, "switch": switch, "power": power,
                 "readAt": _now_iso(), "error": None}
     except _DeviceError as e:
@@ -454,6 +477,10 @@ def set_switch(device_id, command):
             return _set_result(device_id, command, False, False, None, started, "UNKNOWN_DEVICE")
         if not _command_allowed(st_id):
             return _set_result(device_id, command, False, False, None, started, "PROTECTED")
-        return _real_set_switch(device_id, command, st_id, started)
+        try:
+            return _real_set_switch(device_id, command, st_id, started)
+        finally:
+            with _lock:
+                _status_cache.pop(st_id, None)  # 명령 뒤에는 새로 읽는다
     except Exception:
         return _set_result(device_id, command, False, False, None, started, "NO_RESPONSE")

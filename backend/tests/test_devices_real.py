@@ -40,8 +40,10 @@ class RealBase(unittest.TestCase):
         })
         self.env.start()
         os.environ.pop("SMARTTHINGS_DEVICE_MAP_FILE", None)
-        self.timing = mock.patch.multiple(devices, CONFIRM_TIMEOUT=3.0, POLL_INTERVAL=0.2)
+        self.timing = mock.patch.multiple(devices, CONFIRM_TIMEOUT=3.0, POLL_INTERVAL=0.2,
+                                          STATUS_TTL=0.0, STATUS_STALE=0.0)  # 기본은 캐시 끔
         self.timing.start()
+        devices._status_cache.clear()
 
     def tearDown(self):
         self.timing.stop()
@@ -228,6 +230,45 @@ class TestRealStatus(RealBase):
         r = devices.get_status("plug-A")
         self.assertFalse(r["ok"])
         self.assertEqual(r["error"], "UNKNOWN_DEVICE")
+
+
+class TestStatusCache(RealBase):
+    """화면이 자주 조회해도 SmartThings 호출 한도(429)에 걸리지 않게 한다."""
+
+    def setUp(self):
+        super().setUp()
+        self.cache = mock.patch.multiple(devices, STATUS_TTL=5.0, STATUS_STALE=30.0)
+        self.cache.start()
+
+    def tearDown(self):
+        self.cache.stop()
+        super().tearDown()
+
+    def gets(self):
+        return [r for r in self.st.requests if r[0] == "GET" and r[1].endswith("/status")]
+
+    def test_repeated_reads_hit_smartthings_once(self):
+        for _ in range(5):
+            self.assertEqual(devices.get_status("plug-A")["switch"], "on")
+        self.assertEqual(len(self.gets()), 1)
+
+    def test_command_invalidates_cache(self):
+        self.assertEqual(devices.get_status("plug-A")["switch"], "on")
+        self.assertTrue(devices.set_switch("plug-A", "off")["confirmed"])
+        self.assertEqual(devices.get_status("plug-A")["switch"], "off")
+
+    def test_failure_falls_back_to_last_value(self):
+        self.assertEqual(devices.get_status("plug-A")["switch"], "on")
+        devices._status_cache[ST_A] = (time.monotonic() - 10, devices._status_cache[ST_A][1])  # 만료
+        del self.st.devices[ST_A]  # 이후 조회 실패
+        r = devices.get_status("plug-A")
+        self.assertEqual((r["ok"], r["switch"]), (True, "on"))
+
+    def test_token_error_is_not_hidden(self):
+        self.assertTrue(devices.get_status("plug-A")["ok"])
+        devices._status_cache[ST_A] = (time.monotonic() - 10, devices._status_cache[ST_A][1])
+        os.environ["SMARTTHINGS_TOKEN"] = "wrong"
+        self.assertEqual(devices.get_status("plug-A")["error"], "TOKEN_EXPIRED")
 
 
 class TestRealSetSwitch(RealBase):
