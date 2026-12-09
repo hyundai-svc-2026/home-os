@@ -26,10 +26,7 @@ export type ScenarioStep = {
 export const PRE_DELIVERED = ['N-001', 'N-002', 'N-003', 'N-004', 'N-005', 'N-006', 'N-007']
 
 export async function prepareDemo(): Promise<string> {
-  const { items } = await api.listNotices()
-  if (items.length > 0) {
-    throw new Error('이미 공지가 등록되어 있습니다. 백엔드를 다시 시작한 뒤 준비를 누르세요.')
-  }
+  await api.resetDemo()
   await api.setClock(at('08', '20:00'))
   const registered = []
   for (const id of PRE_DELIVERED) registered.push(await registerFixture(id))

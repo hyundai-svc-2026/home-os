@@ -48,7 +48,7 @@ export function DemoPanel() {
       <section className="demo__section" aria-labelledby="prepare-title">
         <h2 id="prepare-title">준비</h2>
         <p className="demo__hint">
-          백엔드를 새로 띄운 직후에 한 번 누릅니다. 12월 8일 20:00에 공지 7건을 전달하고 12월 9일 07:30으로 맞춥니다.
+          처음 시연할 때와 다시 시연할 때 누릅니다. 시연 데이터를 처음 상태로 되돌리고, 12월 8일 20:00에 공지 7건을 전달한 뒤 12월 9일 07:30으로 맞춥니다.
         </p>
         <button type="button" className="demo__primary" disabled={busy !== null} onClick={() => run('prepare', prepareDemo)}>
           시연 준비
@@ -72,7 +72,7 @@ export function DemoPanel() {
 
       <section className="demo__section" aria-labelledby="capture-title">
         <h2 id="capture-title">장표 캡처용 장면</h2>
-        <p className="demo__hint">영상 시연이 끝난 뒤에 누릅니다. 셋톱박스 분류와 전력을 바꾸므로 다시 시연하려면 백엔드를 재시작하세요.</p>
+        <p className="demo__hint">영상 시연이 끝난 뒤에 누릅니다. 셋톱박스 분류와 전력을 바꾸므로 다시 시연하려면 시연 준비를 누르세요.</p>
         <ol className="demo__steps">
           {CAPTURE_SCENES.map((step) => (
             <li key={step.id}>
