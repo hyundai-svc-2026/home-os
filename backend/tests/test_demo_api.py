@@ -6,7 +6,6 @@ from backend.app.agent.service import FixtureAgent
 from backend.app.main import create_app
 from backend.app.mock_data import load_dataset, load_notice_attachment
 from backend.app.rag.service import FixtureRag
-from backend.app.services.common import as_kst
 from backend.app.services.demo import DemoState
 
 HOME = "103-804"
@@ -223,12 +222,29 @@ class DemoApiTests(unittest.TestCase):
     def test_external_power_change_prevents_absence_proposal(self):
         self.clock("2026-12-09T08:00:00+09:00")
         self.vehicle("출차")
-        state = self.demo
-        state.devices.observe_external(state.household(HOME), "plug-C", "on", 65, as_kst("2026-12-09T08:01:00+09:00"))
+        self.clock("2026-12-09T08:01:00+09:00")
+        observation = self.client.patch(f"/demo/households/{HOME}/devices/plug-C", json={"power": 65})
+        self.assertEqual(observation.status_code, 200)
         self.clock("2026-12-10T08:00:00+09:00")
         dashboard = self.client.get(f"{RESIDENT}/dashboard").json()
         self.assertEqual(dashboard["presence"]["state"], "집에 있음")
-        self.assertNotIn("장기 부재", [proposal["trigger"] for proposal in state.devices.proposals.values()])
+        self.assertNotIn("장기 부재", [proposal["trigger"] for proposal in self.demo.devices.proposals.values()])
+
+    def test_mock_unclassified_high_power_proposal_and_follow_up(self):
+        self.clock("2026-12-09T08:10:00+09:00")
+        self.client.patch(f"/demo/households/{HOME}/devices/plug-A", json={"switch": "off"})
+        self.client.patch(f"{RESIDENT}/devices/plug-C", json={"action": "분류", "class": "미분류"})
+        observed = self.client.patch(f"/demo/households/{HOME}/devices/plug-C", json={"power": 600})
+        self.assertEqual(observed.status_code, 200)
+        proposal_id = self.vehicle("출차")["proposalId"]
+        self.assertEqual(self.proposal(proposal_id)["ask"]["device"], "plug-C")
+        self.assertEqual(self.select(proposal_id).status_code, 202)
+        self.clock("2026-12-09T08:12:00+09:00")
+        proposal = self.proposal(proposal_id)
+        self.assertEqual(proposal["followUps"][0]["kind"], "매번 확인")
+        self.assertEqual(self.client.post(f"{RESIDENT}/proposals/{proposal_id}/follow-ups", json={
+            "device": "plug-C", "kind": "매번 확인", "accepted": True,
+        }).status_code, 200)
 
     def test_interest_extraction_upserts_and_unmutes_the_topic(self):
         path = "/households/103-1203/interests"
