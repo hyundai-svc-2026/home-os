@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
@@ -31,27 +31,48 @@ function renderPage() {
 }
 
 describe('Devices', () => {
-  it('shows each device with its power and state', async () => {
-    mockApi([{ method: 'GET', path: '/households/103-804/devices', body: { items: [setTopBox, router] } }])
+  it('asks about unknown devices and lists the known ones with their rule', async () => {
+    const heater: Device = { ...setTopBox, id: 'plug-D', label: '거실 콘센트 2', class: '미분류', state: '모름', onReturn: false, power: 850, onboardingPending: true }
+    mockApi([{ method: 'GET', path: '/households/103-804/devices', body: { items: [setTopBox, router, heater] } }])
 
     renderPage()
 
-    expect(await screen.findByText('셋톱박스')).toBeInTheDocument()
-    expect(screen.getByText('켜짐 · 15W', { selector: '.device__switch' })).toBeInTheDocument()
-    expect(screen.getByText(/보호 기기 · 건드리지 않음/)).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: '귀가 전에 켜기' })).toBeChecked()
+    const unknown = await screen.findByRole('region', { name: '아직 모르는 기기 · 1개' })
+    expect(within(unknown).getByText('거실 콘센트 2')).toBeInTheDocument()
+    expect(within(unknown).getByText('지금 850W')).toBeInTheDocument()
+    expect(within(unknown).getByRole('button', { name: '히터·난방기' })).toBeInTheDocument()
+
+    const known = screen.getByRole('region', { name: '알고 있는 기기' })
+    expect(within(known).getByText('매번 확인 · 귀가 전 켜기')).toBeInTheDocument()
+    expect(within(known).getByText('건드리지 않음')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '나중에 할게요' })).toBeInTheDocument()
   })
 
-  it('changes the device class', async () => {
+  it('classifies an unknown device with one tap', async () => {
+    const unknownDevice: Device = { ...setTopBox, id: 'plug-D', label: '거실 콘센트 2', class: '미분류', state: '모름' }
     const calls = mockApi([
-      { method: 'GET', path: '/households/103-804/devices', body: { items: [setTopBox] } },
-      { method: 'PATCH', path: '/households/103-804/devices/plug-C', body: { ...setTopBox, class: '발열', state: '매번 확인', onReturn: false } },
+      { method: 'GET', path: '/households/103-804/devices', body: { items: [unknownDevice] } },
+      { method: 'PATCH', path: '/households/103-804/devices/plug-D', body: { ...unknownDevice, class: '상시 가동' } },
     ])
 
     renderPage()
-    await userEvent.selectOptions(await screen.findByLabelText('종류'), '열이 나는 기기')
+    await userEvent.click(await screen.findByRole('button', { name: '항상 켜 두는 기기' }))
 
     const sent = calls.find((call) => call.method === 'PATCH')
-    expect(sent && JSON.parse(String(sent.body))).toEqual({ action: '분류', class: '발열' })
+    expect(sent && JSON.parse(String(sent.body))).toEqual({ action: '분류', class: '상시 가동' })
+  })
+
+  it('changes a known device after opening it', async () => {
+    const calls = mockApi([
+      { method: 'GET', path: '/households/103-804/devices', body: { items: [setTopBox] } },
+      { method: 'PATCH', path: '/households/103-804/devices/plug-C', body: { ...setTopBox, onReturn: false } },
+    ])
+
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: /셋톱박스/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: '귀가 전에 켜기' }))
+
+    const sent = calls.find((call) => call.method === 'PATCH')
+    expect(sent && JSON.parse(String(sent.body))).toEqual({ action: '귀가 전 켜기', enabled: false })
   })
 })

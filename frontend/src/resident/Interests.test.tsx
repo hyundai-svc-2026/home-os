@@ -33,8 +33,23 @@ describe('Interests', () => {
 
     expect(await screen.findByText('아이 프로그램')).toBeInTheDocument()
     expect(screen.getByRole('meter', { name: '아이 프로그램 관심도' })).toHaveAttribute('aria-valuenow', '1')
-    expect(screen.getByText(/신청 \+0\.2 → 1\.0/)).toBeInTheDocument()
+    expect(screen.getByText('대화로 등록 · 관심도 1.0 · 12월 9일 신청 +0.2')).toBeInTheDocument()
+    expect(screen.getByText('생성')).toBeInTheDocument()
     expect(screen.getByText('주민 행사')).toBeInTheDocument()
+  })
+
+  it('explains when a dormant interest will disappear', async () => {
+    mockApi([
+      {
+        method: 'GET',
+        path: '/households/103-804/interests',
+        body: { items: [{ ...interest, topic: '요가 강좌', strength: 0.3, state: '휴면', lastReactedAt: '2026-11-01T09:00:00+09:00', history: [] }], mutedTopics: [] },
+      },
+    ])
+
+    renderPage()
+
+    expect(await screen.findByText('관심도 0.3 · 알림이 가지 않아요 · 반응이 없으면 5월 1일에 사라져요')).toBeInTheDocument()
   })
 
   it('registers an interest from a sentence', async () => {
@@ -44,7 +59,7 @@ describe('Interests', () => {
     ])
 
     renderPage()
-    await userEvent.type(await screen.findByLabelText('받고 싶은 소식'), '아이 프로그램 알려줘')
+    await userEvent.type(await screen.findByLabelText('관심사 말하기'), '아이 프로그램 알려줘')
     await userEvent.click(screen.getByRole('button', { name: '등록' }))
 
     expect(await screen.findByText("'아이 프로그램' 소식을 알려 드릴게요.")).toBeInTheDocument()
