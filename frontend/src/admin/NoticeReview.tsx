@@ -1,13 +1,68 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Check } from 'lucide-react'
 import { api } from '../api/client'
-import { NOTICE_TOPICS, NOTICE_TYPES, type AdminNotice } from '../api/types'
+import { NOTICE_TOPICS, NOTICE_TYPES, type AdminNotice, type DeliveryBreakdown, type NoticePatch } from '../api/types'
 import { placeLabel } from '../demo/seed'
 import { formatLongDate, formatTime } from '../lib/format'
 import { announceChange } from '../lib/refreshChannel'
 import { deliveryCounts, draftChanges, toDraft, type Draft } from './draft'
 
-const ESTIMATE = { immediate: 32, briefing: 85, board: 195 }
+export const PREVIEW_DELAY_MS = 500
+
+type Estimate = { key: string; counts: DeliveryBreakdown | null; error: string | null }
+
+function useDeliveryPreview(notice: AdminNotice, changes: NoticePatch, skip: boolean) {
+  const [estimate, setEstimate] = useState<Estimate | null>(null)
+  const key = JSON.stringify([notice.id, notice.revision, changes])
+
+  useEffect(() => {
+    if (skip) return
+    let active = true
+    const [noticeId, revision, patch] = JSON.parse(key) as [string, number, NoticePatch]
+    const timer = window.setTimeout(() => {
+      api.previewDelivery(noticeId, revision, Object.keys(patch).length > 0 ? patch : undefined).then(
+        ({ breakdown }) => {
+          if (active) setEstimate({ key, counts: breakdown, error: null })
+        },
+        (reason: unknown) => {
+          if (active) setEstimate({ key, counts: null, error: reason instanceof Error ? reason.message : String(reason) })
+        },
+      )
+    }, PREVIEW_DELAY_MS)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [skip, key])
+
+  return estimate?.key === key ? estimate : null
+}
+
+function DeliveryEstimate({ notice, changes, actual }: { notice: AdminNotice; changes: NoticePatch; actual: boolean }) {
+  const preview = useDeliveryPreview(notice, changes, actual)
+  const counts = actual ? deliveryCounts(notice.deliveries) : preview?.counts
+  const show = (value: number | undefined) => (value === undefined ? '–' : `${value}세대`)
+  const hint = actual ? '실제 전달 결과' : preview?.error ? `예상을 계산하지 못했어요 · ${preview.error}` : preview ? '지금 내용으로 전달하면 이렇게 나뉘어요' : '전달 예상을 계산하는 중'
+  return (
+    <>
+      <dl className="estimate" aria-label={actual ? '세대별 전달 결과' : '전달 예상'} aria-busy={!actual && !preview}>
+        <div>
+          <dt>즉시 알림</dt>
+          <dd>{show(counts?.immediate)}</dd>
+        </div>
+        <div>
+          <dt>아침 브리핑</dt>
+          <dd>{show(counts?.briefing)}</dd>
+        </div>
+        <div>
+          <dt>게시판에만</dt>
+          <dd>{show(counts?.board)}</dd>
+        </div>
+      </dl>
+      <p className={preview?.error && !actual ? 'admin__error' : 'admin__hint'}>{hint}</p>
+    </>
+  )
+}
 
 function targetLabel(notice: AdminNotice) {
   if (!notice.target.dong) return '전체 세대'
@@ -146,7 +201,6 @@ export function NoticeReview({ noticeId, onChanged }: { noticeId: string | null;
   const dirty = Object.keys(changes).length > 0
   const delivered = notice.status === '전달됨' && notice.activeVersion === notice.revision && !dirty
   const published = notice.deliveries.length > 0
-  const counts = published ? deliveryCounts(notice.deliveries) : ESTIMATE
 
   const deliver = async (event: FormEvent) => {
     event.preventDefault()
@@ -191,21 +245,7 @@ export function NoticeReview({ noticeId, onChanged }: { noticeId: string | null;
       </details>
 
       <div className="review__bottom">
-        <dl className="estimate" aria-label={published ? '세대별 전달 결과' : '전달 예상'}>
-          <div>
-            <dt>즉시 알림</dt>
-            <dd>{counts.immediate}세대</dd>
-          </div>
-          <div>
-            <dt>아침 브리핑</dt>
-            <dd>{counts.briefing}세대</dd>
-          </div>
-          <div>
-            <dt>게시판에만</dt>
-            <dd>{counts.board}세대</dd>
-          </div>
-        </dl>
-        <p className="admin__hint">{published ? '실제 전달 결과' : '전달 예상 · 시연용 수치'}</p>
+        <DeliveryEstimate notice={notice} changes={changes} actual={published && !dirty} />
         <div className="review__actions">
           <button type="button" className="admin-button admin-button--secondary" onClick={() => setEditing(!editing)}>
             {editing ? '수정 닫기' : '수정'}

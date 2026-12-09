@@ -277,6 +277,28 @@
   color: var(--text-tertiary);
 }
 
+.composer__suggestion {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+}
+
+.composer__suggestion-text {
+  flex: 1;
+  font-size: var(--text-base);
+  line-height: 1.7;
+  color: var(--text-tertiary);
+}
+
+.composer__suggestion kbd {
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: var(--text-xs);
+}
+
 .composer__footer {
   display: flex;
   align-items: center;
